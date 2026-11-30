@@ -26,7 +26,11 @@ export function ExamCard({ exam }: { exam: LearnerExam }) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={exam.kind === "formal" ? "navy" : "mint"}>{EXAM_KIND_LABEL[exam.kind]}</Badge>
           <Badge tone={TONE[exam.availability]}>{AVAILABILITY_TEXT[exam.availability]}</Badge>
-          <Badge tone={exam.is_free ? "success" : "teal"}>{exam.is_free ? "Free" : formatPrice(exam.price)}</Badge>
+          {exam.has_access && !exam.is_free ? (
+            <Badge tone="success">In your account</Badge>
+          ) : (
+            <Badge tone={exam.is_free ? "success" : "teal"}>{exam.is_free ? "Free" : formatPrice(exam.current_price)}</Badge>
+          )}
         </div>
         <div>
           <h3 className="text-base font-semibold text-navy">

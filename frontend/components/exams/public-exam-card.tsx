@@ -1,6 +1,7 @@
 import { Clock, ListChecks } from "lucide-react";
 import Link from "next/link";
 
+import { OwnedOr } from "@/components/commerce/my-access";
 import { PriceTag } from "@/components/courses/price-tag";
 import { Badge } from "@/components/ui/feedback";
 import { EXAM_KIND_LABEL, formatMarks } from "@/lib/assessments";
@@ -38,7 +39,9 @@ export function PublicExamCard({ exam, headingLevel = "h3" }: { exam: PublicExam
             {exam.question_total} {exam.question_total === 1 ? "question" : "questions"} · {formatMarks(exam.total_marks)} marks
           </span>
         </p>
-        <ExamPrice exam={exam} />
+        <OwnedOr kind="exam" slug={exam.slug}>
+          <ExamPrice exam={exam} />
+        </OwnedOr>
       </div>
     </article>
   );

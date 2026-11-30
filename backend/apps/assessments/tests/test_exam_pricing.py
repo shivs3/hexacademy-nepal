@@ -230,3 +230,28 @@ def test_people_lookup_for_the_assign_page(client_for, make_user):
     rows = staff.get(url, {"search": "suni"}).json()
     assert [r["id"] for r in rows] == [person.pk] and set(rows[0]) == {"id", "full_name", "email"}
     assert client_for("student").get(url, {"search": "suni"}).status_code == 403
+
+
+# --- What the learner already holds --------------------------------------------------
+
+
+def test_my_access_lists_assigned_courses_and_exams(client_for, make_user, make_course, make_exam):
+    staff = client_for("support_staff")
+    learner = make_user("student")
+    course = make_course(price=5000)
+    course_exam = make_exam(course=course)
+    paid = make_exam(price=Decimal("300"))
+    make_exam(price=Decimal("400"))  # not assigned
+    staff.post(ASSIGN, {"users": [learner.pk], "courses": [course.pk], "exams": [paid.pk]}, format="json")
+
+    client = APIClient()
+    client.force_authenticate(learner)
+    body = client.get("/api/v1/me/access/").json()
+    assert body == {"courses": [course.slug], "exams": sorted([course_exam.slug, paid.slug])}
+    # Another user sees only their own, and visitors are refused.
+    assert client_for().get("/api/v1/me/access/").json() == {"courses": [], "exams": []}
+    assert APIClient().get("/api/v1/me/access/").status_code in (401, 403)
+
+    access = ExamAccess.objects.get(user=learner, exam=paid)
+    staff.post(f"/api/v1/admin/exam-access/{access.pk}/revoke/")
+    assert paid.slug not in client.get("/api/v1/me/access/").json()["exams"]

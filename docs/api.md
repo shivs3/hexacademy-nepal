@@ -342,3 +342,7 @@ Later milestones add sections here as their endpoints land.
 - Public `GET /api/v1/exam-catalog/?category=<slug>`: a top-level slug also matches exams in its sections.
 - Public exam `category` is `{name, slug, parent: {name, slug} | null}`.
 - Public `GET /api/v1/exam-catalog/categories/`: `[{name, slug, description, exam_count, children: [{name, slug, description, exam_count}]}]`. Only active categories/sections with listed exams; a category's `exam_count` includes its sections.
+
+## What the user already holds (2026-11-30)
+
+- `GET /api/v1/me/access/` (signed in) → `{"courses": [slug…], "exams": [slug…]}`: courses with an active enrollment; non-draft exams with an active grant/purchase (`ExamAccess`) or in an enrolled course. Display only: starting an exam is still checked by `attempts.eligibility`, opening lessons by enrollment checks.

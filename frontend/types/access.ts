@@ -94,3 +94,6 @@ export type AccessOptions = { courses: AccessOption[]; exams: AccessOption[]; ba
 export type AssignResult = { user: number; user_name: string; kind: "course" | "exam"; item: number; title: string; added: boolean };
 export type AssignAccessResult = { added: number; already_had: number; results: AssignResult[] };
 export type AccessPerson = { id: number; full_name: string; email: string };
+
+/** What the signed-in user already holds (`/me/access/`): course and exam slugs. */
+export type MyAccess = { courses: string[]; exams: string[] };

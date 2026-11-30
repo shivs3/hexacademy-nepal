@@ -7,6 +7,7 @@ import { cache } from "react";
 import { JsonLd } from "@/components/cms/json-ld";
 import { MediaImage } from "@/components/cms/media-image";
 import { RichText } from "@/components/cms/rich-text";
+import { OwnedBadge } from "@/components/commerce/my-access";
 import { EnrollPanel } from "@/components/courses/enroll-panel";
 import { PriceTag } from "@/components/courses/price-tag";
 import { Badge } from "@/components/ui/feedback";
@@ -111,7 +112,7 @@ export default async function CoursePage({ params }: Props) {
               </div>
             )}
             <div className="flex flex-col gap-4 p-6">
-              <PriceTag pricing={course} size="lg" />
+              {enrolled ? <OwnedBadge kind="course" className="self-start text-sm" /> : <PriceTag pricing={course} size="lg" />}
               <EnrollPanel
                 slug={course.slug}
                 isFree={course.is_free}

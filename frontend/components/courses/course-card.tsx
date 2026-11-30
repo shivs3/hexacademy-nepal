@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/feedback";
 import { formatMinutes } from "@/lib/catalog";
 import { type CourseCard as CourseCardData, LEVEL_LABELS } from "@/types/catalog";
 
+import { OwnedOr } from "@/components/commerce/my-access";
+
 import { PriceTag } from "./price-tag";
 
 export function CourseCard({ course, headingLevel = "h3" }: { course: CourseCardData; headingLevel?: "h2" | "h3" }) {
@@ -46,7 +48,9 @@ export function CourseCard({ course, headingLevel = "h3" }: { course: CourseCard
               </span>
             )}
           </p>
-          <PriceTag pricing={course} />
+          <OwnedOr kind="course" slug={course.slug}>
+            <PriceTag pricing={course} />
+          </OwnedOr>
         </div>
       </div>
     </article>

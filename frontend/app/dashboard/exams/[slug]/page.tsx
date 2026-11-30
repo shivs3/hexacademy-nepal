@@ -112,7 +112,7 @@ export default async function ExamDetailPage({ params }: Props) {
 
         <Card className="self-start">
           <CardBody className="flex flex-col gap-3">
-            {!exam.is_free && (
+            {!exam.is_free && !exam.has_access && (
               <p className="flex items-baseline justify-between text-sm">
                 <span className="text-muted">Price</span>
                 <PriceTag pricing={{ ...exam, currency: "NPR" }} className="justify-end text-right" />

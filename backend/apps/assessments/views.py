@@ -7,8 +7,8 @@ answer keys only appear in the result review after release.
 
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics, status
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import generics, serializers, status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
@@ -189,3 +189,34 @@ class MyAttemptsView(generics.ListAPIView):
         if exam := self.request.query_params.get("exam"):
             qs = qs.filter(exam__slug=exam)
         return qs.order_by("-started_at")
+
+
+class MyAccessView(APIView):
+    """What the signed-in user already holds, so every page can show "Enrolled"
+    or "In your account" instead of a price: courses with an active enrollment,
+    and exams opened by an active grant or purchase or by an enrolled course.
+
+    Only slugs are returned. Whether an exam can be started right now (dates,
+    attempts left) is still decided by `attempts.eligibility`."""
+
+    @extend_schema(
+        responses=inline_serializer(
+            "MyAccess",
+            {
+                "courses": serializers.ListField(child=serializers.CharField()),
+                "exams": serializers.ListField(child=serializers.CharField()),
+            },
+        )
+    )
+    def get(self, request):
+        user = request.user
+        enrolled = Enrollment.objects.filter(user=user, status=Enrollment.Status.ACTIVE)
+        granted = ExamAccess.objects.filter(user=user, status=ExamAccess.Status.ACTIVE).values("exam_id")
+        exams = (
+            Exam.objects.exclude(status=Exam.Status.DRAFT)
+            .filter(Q(pk__in=granted) | Q(course_id__in=enrolled.values("course_id")))
+            .order_by("slug")
+            .values_list("slug", flat=True)
+        )
+        courses = enrolled.order_by("course__slug").values_list("course__slug", flat=True)
+        return Response({"courses": list(courses), "exams": list(exams)})

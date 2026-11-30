@@ -312,3 +312,11 @@ Short records of choices that are expensive to reverse. Newest last.
 Publicly, `?category=nrb` lists the exams in NRB and all its sections; `?category=nrb-paper-1` lists only Paper I. Hiding a category also hides its sections' exams. `/exam-catalog/categories/` returns a tree: active top-level categories with their non-empty `children`, counts including sections.
 
 **Why not arbitrary depth / a tag model.** One level covers the paper/section use case, keeps queries to a single join (`category__parent`), and keeps the public page a simple two-step choice. Deeper nesting can be added later if a real need appears.
+
+## ADR-060: Show held items as "Enrolled" / "In your account" everywhere
+
+**Context.** After staff assign a course or exam, learners still saw prices and "Request access" on cards around the site (homepage sections, catalog, exam list), which looked like they had to pay again.
+
+**Decision.** The public layout (`PublicChrome`) loads `/me/access/` once per request for signed-in users and shares it through a client context (`MyAccessProvider`). Course and exam cards wrap their price in `OwnedOr`, which shows "Enrolled"/"In your account" plus a direct link (`/learn/<slug>`, `/dashboard/exams/<slug>`) for held items. Course and exam detail pages and the dashboard exam card hide the price once the learner has access. The checkout page already redirects held items away.
+
+**Trade-off.** One extra small API call per signed-in public page view; anonymous visitors pay nothing. Access itself is never decided by this list.

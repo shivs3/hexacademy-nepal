@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { RichText } from "@/components/cms/rich-text";
+import { OwnedBadge } from "@/components/commerce/my-access";
 import { ExamPrice } from "@/components/exams/public-exam-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/feedback";
@@ -37,6 +38,8 @@ export default async function PublicExamPage({ params }: Props) {
   // The learner view answers 404 when the exam isn't offered to this user (a course exam they aren't enrolled in).
   const learner = user ? await serverGetOrNull<LearnerExam>(`/exams/${encodeURIComponent(exam.slug)}/`) : null;
   const action = publicExamAction(exam, Boolean(user), learner);
+  // Bought, assigned by staff or included with an enrolled course: no price, just the way in.
+  const owned = Boolean(learner && !learner.is_free && learner.has_access);
 
   const facts = [
     { icon: Clock, text: `${exam.duration_minutes} minutes` },
@@ -103,7 +106,7 @@ export default async function PublicExamPage({ params }: Props) {
           </div>
 
           <aside className="self-start rounded-[var(--radius-card)] bg-white p-6 text-body shadow-lg">
-            <ExamPrice exam={exam} size="lg" />
+            {owned ? <OwnedBadge kind="exam" className="text-sm" /> : <ExamPrice exam={exam} size="lg" />}
             {(exam.opens_at || exam.closes_at) && (
               <ul className="mt-3 space-y-1 text-sm text-muted">
                 {exam.opens_at && (

@@ -542,3 +542,9 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Frontend: `/exams` shows top-level category pills; choosing one with sections shows section cards and a section pill row; breadcrumb on section and exam pages; cards labelled "NRB › Paper I". Admin Exam categories manager shows a tree, "+ Section" per category and a "Section of" field; exam settings Category select lists "NRB › Paper I". Helper `categoryTree` in `lib/assessments.ts` (tested).
 - Checks: backend pytest all passing, OpenAPI validates, no pending migrations; frontend tsc, eslint, vitest (158) and build pass.
 - Production data: NRB (`nrb`) with Paper I/II/III (`nrb-paper-1..3`) created after deploy. Existing exams were not moved automatically; admins put exams in a paper via Exam → Settings → Category.
+
+## Assigned items open from every page (2026-11-30)
+
+- Backend: `MyAccessView` at `/api/v1/me/access/` (assessments app), test `test_my_access_lists_assigned_courses_and_exams`.
+- Frontend: `components/commerce/my-access.tsx` (provider, `OwnedOr`, `OwnedBadge`) loaded in `PublicChrome`; used by `CourseCard`, `PublicExamCard`, course and exam detail pages; dashboard `ExamCard` and exam page hide the price when `has_access`. Tests in `my-access.test.tsx`.
+- Checks: backend 534 passed, OpenAPI validates; frontend tsc, eslint, vitest 160 passed, build OK.

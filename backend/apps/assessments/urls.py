@@ -26,6 +26,7 @@ urlpatterns = [
     path("attempts/<int:pk>/submit/", views.SubmitView.as_view(), name="attempt-submit"),
     path("attempts/<int:pk>/result/", views.AttemptResultView.as_view(), name="attempt-result"),
     path("me/exam-attempts/", views.MyAttemptsView.as_view(), name="my-exam-attempts"),
+    path("me/access/", views.MyAccessView.as_view(), name="my-access"),
     path(
         "admin/assessments/course-options/",
         admin_views.ExamCourseOptionsView.as_view(),

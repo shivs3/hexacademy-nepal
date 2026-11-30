@@ -1,6 +1,9 @@
+import { MyAccessProvider } from "@/components/commerce/my-access";
+import { serverGetOrNull } from "@/lib/api/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getMenu, getSiteSettings, SITE_URL } from "@/lib/cms";
 import { getNotices } from "@/lib/notices";
+import type { MyAccess } from "@/types/access";
 
 import { AnnouncementBar } from "./announcement-bar";
 import { JsonLd } from "./json-ld";
@@ -18,6 +21,8 @@ export async function PublicChrome({ children, banner }: { children: React.React
     getCurrentUser().catch(() => null),
     getNotices(),
   ]);
+  // What the signed-in user already holds, so prices become "Enrolled" / "In your account" on every page.
+  const access = user ? await serverGetOrNull<MyAccess>("/me/access/").catch(() => null) : null;
   const popupNotices = notices.filter((n) => n.show_in_popup);
 
   return (
@@ -26,7 +31,7 @@ export async function PublicChrome({ children, banner }: { children: React.React
       <AnnouncementBar announcement={settings.announcement} />
       <SiteHeader siteName={settings.site_name} logoUrl={settings.logo?.url ?? null} showName={settings.show_name_with_logo} items={header} signedIn={!!user} />
       <main id="main" className="flex-1">
-        {children}
+        <MyAccessProvider access={access}>{children}</MyAccessProvider>
       </main>
       <SiteFooter settings={settings} footer={footer} legal={legal} />
       {popupNotices.length > 0 && <NoticePopup notices={popupNotices} />}
