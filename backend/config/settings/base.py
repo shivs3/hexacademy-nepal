@@ -211,6 +211,7 @@ REST_FRAMEWORK = {
         "register": "5/min",
         "password_reset": "5/hour",
         "email_verify": "10/hour",
+        "email_admin": "30/hour",
         "exam_answer": "240/min",
         "newsletter": "10/hour",
         "payment": "30/min",

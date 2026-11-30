@@ -54,3 +54,15 @@ export type Paginated<T> = {
   previous: string | null;
   results: T[];
 };
+
+/** Mail server status for super administrators (the password and login never leave the server). */
+export type EmailDeliveryStatus = {
+  delivers: boolean;
+  backend: string;
+  host: string;
+  port: number | null;
+  security: "ssl" | "starttls" | "none" | "";
+  from_email: string;
+  verification_required: boolean;
+  unverified_users: number;
+};

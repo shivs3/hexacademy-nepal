@@ -26,6 +26,7 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {  # noqa: F405
     "register": "1000/min",
     "password_reset": "1000/min",
     "email_verify": "1000/min",
+    "email_admin": "1000/min",
     "exam_answer": "10000/min",
     "newsletter": "1000/min",
     "payment": "1000/min",

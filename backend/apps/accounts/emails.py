@@ -97,3 +97,21 @@ def send_password_reset(user, link: str) -> None:
         footer="This link works for 2 hours. If you did not ask for this, you can ignore this email; "
         "your password stays the same.",
     )
+
+
+def send_test(to: str) -> None:
+    """A harmless message staff send to themselves to confirm the mail server works."""
+    site = site_name()
+    _send(
+        to=to,
+        subject=f"Test email from {site}",
+        greeting="Hello,",
+        paragraphs=[
+            "This is a test from the admin dashboard. If you can read it, the mail server is connected "
+            "and verification and password-reset emails can be delivered.",
+            "Check that it arrived in your inbox rather than spam.",
+        ],
+        button=f"Open {site}",
+        link=settings.FRONTEND_URL,
+        footer="You received this because a staff member sent a test email to this address.",
+    )

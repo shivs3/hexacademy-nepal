@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, ClipboardList, Inbox, Users } from "lucide-react";
+import { ArrowLeft, BookOpen, ClipboardList, Inbox, MailCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -38,10 +38,12 @@ export function UserAccessManager({
   userId,
   canManageBatches,
   canSeeDirectory,
+  canManageStatus = false,
 }: {
   userId: number;
   canManageBatches: boolean;
   canSeeDirectory: boolean;
+  canManageStatus?: boolean;
 }) {
   const { data, error, reload } = useApiResource<UserAccess>(`/admin/users/${userId}/access/`);
   const { data: options } = useApiResource<AccessOptions>("/admin/access/options/");
@@ -105,6 +107,44 @@ export function UserAccessManager({
           <div className="flex flex-wrap gap-2">
             {user.is_active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}
             {!user.email_verified && <Badge tone="warning">Email not verified</Badge>}
+            {!user.email_verified && user.is_active && canManageStatus && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setPending({
+                      title: "Send verification link",
+                      description: `${user.email} gets a new link to verify their email address. Earlier links keep working until they expire.`,
+                      label: "Send link",
+                      tone: "primary",
+                      run: async () => (await api.post<{ detail: string }>(`/admin/users/${user.id}/send-verification/`)).detail,
+                    })
+                  }
+                >
+                  <MailCheck className="h-4 w-4" aria-hidden="true" />
+                  Resend verification
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setPending({
+                      title: "Mark email as verified",
+                      description: `Only do this if ${name} has proved they own ${user.email}, for example by writing to you from it. This is recorded in the audit log.`,
+                      label: "Mark verified",
+                      tone: "primary",
+                      run: async () => {
+                        await api.post(`/admin/users/${user.id}/mark-verified/`);
+                        return "Email marked as verified.";
+                      },
+                    })
+                  }
+                >
+                  Mark verified
+                </Button>
+              </>
+            )}
             {user.is_active && (
               <Button asChild size="sm" variant="outline">
                 <Link href={`/admin/access?user=${user.id}`}>Assign several at once</Link>

@@ -548,3 +548,18 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Backend: `MyAccessView` at `/api/v1/me/access/` (assessments app), test `test_my_access_lists_assigned_courses_and_exams`.
 - Frontend: `components/commerce/my-access.tsx` (provider, `OwnedOr`, `OwnedBadge`) loaded in `PublicChrome`; used by `CourseCard`, `PublicExamCard`, course and exam detail pages; dashboard `ExamCard` and exam page hide the price when `has_access`. Tests in `my-access.test.tsx`.
 - Checks: backend 534 passed, OpenAPI validates; frontend tsc, eslint, vitest 160 passed, build OK.
+
+## Email delivery tools and SMTP setup (2026-11-30)
+
+- Backend: `apps/accounts/email_admin.py`.
+  - Staff actions `send-verification` and `mark-verified` on `/admin/users/{id}/`.
+  - Super-admin `/admin/email/` status, `/admin/email/test/` and `/admin/email/send-verification/` (bulk).
+  - Throttle scope `email_admin`. Sends refuse with `email_not_configured` on console, dummy or file backends.
+  - Tests: `apps/accounts/tests/test_email_admin.py` (11).
+- Frontend:
+  - "Account email" card on `/admin/users` (super admin): `app/admin/users/email-delivery-card.tsx`, with a test.
+  - "Resend verification" and "Mark verified" buttons on the user access page.
+- Server: `infrastructure/scripts/configure-smtp.sh` with a hidden password prompt and a test send before writing `.env`. ADR-061; deployment.md "Zoho Mail" updated.
+- Checks: backend 545 passed, ruff, OpenAPI validates, no pending migrations; frontend tsc, eslint, vitest 162 passed.
+- **Still blocked on Zoho details:** production uses the console backend with `EMAIL_VERIFICATION_REQUIRED=false` until the owner runs the script.
+

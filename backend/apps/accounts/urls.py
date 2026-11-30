@@ -18,5 +18,12 @@ urlpatterns = [
     path("users/me/", views.MeView.as_view(), name="users-me"),
     path("users/me/password/", views.PasswordChangeView.as_view(), name="users-me-password"),
     path("admin/roles/", views.RoleListView.as_view(), name="admin-roles"),
+    path("admin/email/", views.EmailStatusView.as_view(), name="admin-email-status"),
+    path("admin/email/test/", views.EmailTestView.as_view(), name="admin-email-test"),
+    path(
+        "admin/email/send-verification/",
+        views.EmailVerificationBulkView.as_view(),
+        name="admin-email-send-verification",
+    ),
     *router.urls,
 ]

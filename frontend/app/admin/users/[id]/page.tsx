@@ -19,6 +19,7 @@ export default async function UserAccessPage({ params }: Props) {
       userId={id}
       canManageBatches={hasPerm(user, "live_classes.manage_all_classes")}
       canSeeDirectory={hasPerm(user, "accounts.view_user_directory")}
+      canManageStatus={hasPerm(user, "accounts.manage_user_status")}
     />
   );
 }

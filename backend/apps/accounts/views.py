@@ -12,9 +12,9 @@ from rest_framework.views import APIView
 
 from apps.audit import services as audit
 from common.exceptions import DomainError
-from common.permissions import HasPerm
+from common.permissions import HasPerm, IsSuperAdmin
 
-from . import roles, services
+from . import email_admin, roles, services
 from .serializers import (
     AdminUserSerializer,
     EmailVerifySerializer,
@@ -186,6 +186,7 @@ class AdminUserViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
     ordering_fields = ["date_joined", "email", "full_name", "last_login"]
     ordering = ["-date_joined"]
     filterset_fields = ["is_active"]
+    throttle_scope = "email_admin"  # used only by actions that opt into ScopedRateThrottle
 
     def get_queryset(self):
         qs = User.objects.prefetch_related("groups")
@@ -207,6 +208,30 @@ class AdminUserViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
             actor=request.user,
             request=request,
         )
+        return Response(AdminUserSerializer(user).data)
+
+    @extend_schema(request=None, responses={202: _Detail})
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="send-verification",
+        permission_classes=[HasPerm("accounts.manage_user_status")],
+        throttle_classes=[ScopedRateThrottle],
+    )
+    def send_verification(self, request, pk=None):
+        target = self.get_object()
+        email_admin.resend_verification(target=target, actor=request.user, request=request)
+        return Response({"detail": f"A new verification link was sent to {target.email}."}, status=202)
+
+    @extend_schema(request=None, responses=AdminUserSerializer)
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="mark-verified",
+        permission_classes=[HasPerm("accounts.manage_user_status")],
+    )
+    def mark_verified(self, request, pk=None):
+        user = email_admin.mark_verified(target=self.get_object(), actor=request.user, request=request)
         return Response(AdminUserSerializer(user).data)
 
     @extend_schema(request=UserRolesSerializer, responses=AdminUserSerializer)
@@ -239,3 +264,51 @@ class RoleListView(APIView):
     )
     def get(self, request):
         return Response([{"slug": r.slug, "name": r.name, "description": r.description} for r in roles.ROLES.values()])
+
+
+_EmailStatus = inline_serializer(
+    "EmailDeliveryStatus",
+    {
+        "delivers": serializers.BooleanField(),
+        "backend": serializers.CharField(),
+        "host": serializers.CharField(),
+        "port": serializers.IntegerField(allow_null=True),
+        "security": serializers.CharField(),
+        "from_email": serializers.CharField(),
+        "verification_required": serializers.BooleanField(),
+        "unverified_users": serializers.IntegerField(),
+    },
+)
+
+
+class EmailStatusView(APIView):
+    """Mail server status for super administrators. The password and login never leave the server."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=_EmailStatus)
+    def get(self, request):
+        return Response(email_admin.delivery_status())
+
+
+class EmailTestView(APIView):
+    permission_classes = [IsSuperAdmin]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "email_admin"
+
+    @extend_schema(request=None, responses=_Detail)
+    def post(self, request):
+        to = email_admin.send_test_email(actor=request.user, request=request)
+        return Response({"detail": f"Test email sent to {to}. Check the inbox (and spam)."})
+
+
+class EmailVerificationBulkView(APIView):
+    permission_classes = [IsSuperAdmin]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "email_admin"
+
+    @extend_schema(request=None, responses={202: _Detail})
+    def post(self, request):
+        queued = email_admin.send_verification_to_all(actor=request.user, request=request)
+        noun = "account" if queued == 1 else "accounts"
+        return Response({"detail": f"Verification links queued for {queued} {noun}."}, status=202)

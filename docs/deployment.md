@@ -159,8 +159,11 @@ In-app notifications always work. Email copies (class reminders, reschedules and
 2. If the account uses two-factor sign-in, create an **app-specific password** (Zoho Accounts → Security → App Passwords) and use it as `EMAIL_HOST_PASSWORD`.
 3. Use the SMTP host for your Zoho data centre, as shown in Zoho Mail → Settings → Mail Accounts → SMTP (for example `smtp.zoho.com`, `smtp.zoho.in` or `smtp.zoho.eu`; `smtppro.` hosts for paid organisation accounts). Port 465 with `EMAIL_USE_SSL=true`, `EMAIL_USE_TLS=false`, or port 587 with `EMAIL_USE_TLS=true`, `EMAIL_USE_SSL=false`.
 4. In Cloudflare DNS add the SPF (`include:zoho.com` or the regional value Zoho shows), DKIM and DMARC records from Zoho Mail Admin → Domains → Email Configuration. Mail records must be **DNS only** (grey cloud).
-5. Set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, the host, port, user and password in `backend/.env`, restart the backend and worker, and send a test with `python manage.py sendtestemail you@example.com`.
-6. Only after a real email arrives, set `EMAIL_VERIFICATION_REQUIRED=true` and restart. Until then keep it `false`, or new learners could not buy, enroll or take formal exams.
+5. On the server, run `sudo bash /var/www/SHIV/hexacademy-nepal/infrastructure/scripts/configure-smtp.sh`. It asks for the host, port, mailbox login, password (hidden, never echoed or logged), sender name and address. It sends a test email with exactly those settings and asks whether it arrived. Only then does it write the `EMAIL_*` keys into `backend/.env` (mode 600, timestamped backup) and restart the backend and Celery. If the test fails, nothing changes. The password may not contain quotes, backslashes or spaces; Zoho app-specific passwords never do.
+6. In the admin dashboard → Users, the **Account email** card (super administrators only) should now say "Connected". Use **Send me a test email** to check the live path, then **Email a verification link to unverified accounts** so existing learners can verify.
+7. Only after real email arrives, require verification. Answer "y" to the script's last question, or set `EMAIL_VERIFICATION_REQUIRED=true` and restart. Until then keep it `false`, or new learners could not buy, enroll or take formal exams.
+
+Roll back with the command the script prints, which restores the backup and restarts. If the password is ever exposed, change it in Zoho and rerun the script.
 
 ## Certificates
 

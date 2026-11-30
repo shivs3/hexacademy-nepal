@@ -320,3 +320,17 @@ Publicly, `?category=nrb` lists the exams in NRB and all its sections; `?categor
 **Decision.** The public layout (`PublicChrome`) loads `/me/access/` once per request for signed-in users and shares it through a client context (`MyAccessProvider`). Course and exam cards wrap their price in `OwnedOr`, which shows "Enrolled"/"In your account" plus a direct link (`/learn/<slug>`, `/dashboard/exams/<slug>`) for held items. Course and exam detail pages and the dashboard exam card hide the price once the learner has access. The checkout page already redirects held items away.
 
 **Trade-off.** One extra small API call per signed-in public page view; anonymous visitors pay nothing. Access itself is never decided by this list.
+
+## ADR-061: Mail server set on the server; staff verification tools in the dashboard
+
+**Context.** Verification and password-reset emails existed, but production had no mail server connected (console backend), so links never arrived. Staff had no way to help a learner who lost the email, or to see whether email worked at all.
+
+**Decision.** SMTP credentials stay in `backend/.env`. They are written only by `infrastructure/scripts/configure-smtp.sh`, which reads the password without echo and sends a test email before changing anything. They are never stored in the database or editable through the API, so a compromised admin session cannot read or redirect them. The dashboard gets read-only status and actions (`apps/accounts/email_admin.py`):
+
+- Super administrators get a status card: backend, host, port, encryption, From address and the unverified count, but never the login or password. From the card they can send themselves a test email (sent synchronously so the server's reply is shown) and bulk-queue verification links (at most 500 per call, 30 calls/hour).
+- Staff with `accounts.manage_user_status` can resend a learner's link or mark their address verified. Marking verified is for when the learner proves ownership another way. Both are audited, and support staff cannot act on super administrators.
+
+Every send refuses with 409 `email_not_configured` while a non-delivering backend (console, dummy or file) is active, so staff are never told an email went out when it did not.
+
+**Trade-off.** Changing mail settings needs server access rather than a dashboard form, which is safer for a one-developer operation but less convenient. Manual "mark verified" relies on staff judgement, so it is audited.
+
