@@ -563,3 +563,17 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Checks: backend 545 passed, ruff, OpenAPI validates, no pending migrations; frontend tsc, eslint, vitest 162 passed.
 - **Still blocked on Zoho details:** production uses the console backend with `EMAIL_VERIFICATION_REQUIRED=false` until the owner runs the script.
 
+## Email verification paused (2026-12-13)
+
+- At the owner's request, verification is paused until the mail server is connected: production keeps `EMAIL_VERIFICATION_REQUIRED=false`.
+- While the switch is off:
+  - no link is queued at sign-up;
+  - `/users/me/` returns `email_verification_required: false`;
+  - the dashboard notice and the profile "Verify your email" card are hidden (the card still shows a verified state for verified users).
+- Nothing is gated.
+- To resume:
+  1. Run `configure-smtp.sh` and answer "y" to requiring verification (or set the flag and restart).
+  2. Then use Admin → Users → "Email a verification link to unverified accounts".
+- Mail DNS for the sending domain hexcodenepal.com is live: Zoho MX, SPF `include:zohomail.com`, DKIM selector `zmail`, DMARC `p=none`. hexacademynepal.com has no mail records. The VPS reaches `smtppro.zoho.com` on 465 and 587.
+- Checks: backend 546 passed; frontend tsc, eslint, vitest 162 passed.
+

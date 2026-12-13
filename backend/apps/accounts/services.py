@@ -34,7 +34,8 @@ def register_user(*, email: str, password: str, full_name: str, phone: str = "",
     student, _ = Group.objects.get_or_create(name=roles.group_name(roles.STUDENT))
     user.groups.add(student)
     audit.record("account.registered", actor=user, target=user, request=request)
-    transaction.on_commit(lambda: send_verification_email(user))
+    if verification_required():  # paused site-wide: no link at sign-up; staff can bulk-send one later
+        transaction.on_commit(lambda: send_verification_email(user))
     return user
 
 

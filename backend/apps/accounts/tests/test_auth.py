@@ -28,6 +28,23 @@ def test_register_creates_student_logs_in_and_sends_verification(api_client, dja
     assert api_client.get("/api/v1/users/me/").status_code == 200
 
 
+def test_paused_verification_sends_no_link_at_sign_up_and_tells_the_frontend(
+    api_client, settings, django_capture_on_commit_callbacks
+):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
+    with django_capture_on_commit_callbacks(execute=True):
+        res = api_client.post(
+            "/api/v1/auth/register/",
+            {"email": "paused@example.com", "full_name": "Ram Thapa", "password": "A-strong-pass-99"},
+            format="json",
+        )
+    assert res.status_code == 201
+    assert res.data["email_verification_required"] is False
+    assert mail.outbox == []
+    settings.EMAIL_VERIFICATION_REQUIRED = True
+    assert api_client.get("/api/v1/users/me/").data["email_verification_required"] is True
+
+
 def test_register_rejects_duplicate_email_case_insensitively(api_client, make_user):
     make_user(email="taken@example.com")
     res = api_client.post(

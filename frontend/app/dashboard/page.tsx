@@ -39,7 +39,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title={welcome ? `Welcome, ${firstName}!` : `Hello, ${firstName}`} description="Your learning at a glance." />
-      {!user.email_verified && (
+      {user.email_verification_required && !user.email_verified && (
         <VerifyEmailNotice email={user.email} className="mb-6">
           Verify your email address to buy courses, enroll, take formal exams and receive class reminders and
           certificates.
@@ -47,7 +47,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       )}
       {enrollments.count === 0 ? (
         <EmptyState
-          icon={user.email_verified ? BookOpen : MailWarning}
+          icon={user.email_verification_required && !user.email_verified ? MailWarning : BookOpen}
           title="You are not enrolled in any courses yet"
           description="Once you enroll, your courses, live classes and exams will appear here."
           action={

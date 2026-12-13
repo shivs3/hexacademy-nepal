@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from . import roles
+from . import roles, services
 from .models import UserProfile
 
 User = get_user_model()
@@ -26,6 +26,7 @@ class MeSerializer(serializers.ModelSerializer):
     roles = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
     email_verified = serializers.BooleanField(read_only=True)
+    email_verification_required = serializers.SerializerMethodField()
     is_staff_member = serializers.SerializerMethodField()
 
     class Meta:
@@ -36,6 +37,7 @@ class MeSerializer(serializers.ModelSerializer):
             "full_name",
             "phone",
             "email_verified",
+            "email_verification_required",
             "date_joined",
             "roles",
             "permissions",
@@ -44,6 +46,10 @@ class MeSerializer(serializers.ModelSerializer):
             "profile",
         ]
         read_only_fields = ["id", "email", "date_joined", "is_superuser"]
+
+    def get_email_verification_required(self, user) -> bool:
+        # Site-wide switch (EMAIL_VERIFICATION_REQUIRED). While off, the frontend hides verification prompts.
+        return services.verification_required()
 
     def get_roles(self, user) -> list[str]:
         return roles.role_slugs_for(user)

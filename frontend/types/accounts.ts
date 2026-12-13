@@ -23,6 +23,8 @@ export type CurrentUser = {
   full_name: string;
   phone: string;
   email_verified: boolean;
+  /** Site-wide switch: while false, verification is paused and its prompts are hidden. */
+  email_verification_required: boolean;
   date_joined: string;
   roles: RoleSlug[];
   permissions: string[];
