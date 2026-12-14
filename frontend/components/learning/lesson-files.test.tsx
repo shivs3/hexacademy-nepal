@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -21,6 +21,8 @@ const pdf = (over: Partial<LessonResource> = {}): LessonResource => ({
 });
 
 describe("LessonFiles", () => {
+  beforeEach(() => localStorage.clear());
+
   it("shows one PDF page at a time and turns pages", async () => {
     render(<LessonFiles lessonId={3} files={[pdf()]} />);
     const page = () => screen.getByRole("img", { name: /Week 1 notes, page/ });
@@ -57,5 +59,87 @@ describe("LessonFiles", () => {
     expect(await screen.findByText("print('hi')")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("/api/v1/lessons/3/resources/8/view/", expect.objectContaining({ credentials: "same-origin" }));
     vi.unstubAllGlobals();
+  });
+
+  it("zooms, fits the whole page and resets with the zero key", async () => {
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    const box = () => screen.getByRole("img", { name: /page 1/ }).parentElement as HTMLElement;
+    expect(box().style.width).toBe("100%");
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(box().style.width).toBe("125%");
+    expect(screen.getByText("125%")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    await userEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(box().style.width).toBe("75%");
+    await userEvent.click(screen.getByRole("button", { name: /Fit whole page/ }));
+    expect(screen.getByText("Fit page")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByLabelText(/arrow keys/), { key: "0" });
+    expect(box().style.width).toBe("100%");
+  });
+
+  it("jumps to a typed page number and ignores numbers out of range", async () => {
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    const input = screen.getByRole("spinbutton", { name: "Go to page" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "3{Enter}");
+    expect(screen.getByRole("img", { name: /page 3/ })).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, "9{Enter}");
+    expect(screen.getByRole("img", { name: /page 3/ })).toBeInTheDocument();
+    expect(input).toHaveValue(3);
+  });
+
+  it("reopens at the page last read and offers to start over", async () => {
+    const first = render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    await userEvent.click(screen.getAllByRole("button", { name: /next/i })[0]);
+    first.unmount();
+
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    expect(screen.getByRole("img", { name: /page 2/ })).toBeInTheDocument();
+    expect(screen.getByText(/Continuing from page 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Start from page 1" }));
+    expect(screen.getByRole("img", { name: /page 1/ })).toBeInTheDocument();
+  });
+
+  it("scrolls through every page continuously and remembers the choice", async () => {
+    const first = render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Scroll through all pages" }));
+    expect(screen.getAllByRole("img", { name: /Week 1 notes, page/ })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Previous" })).not.toBeInTheDocument();
+    first.unmount();
+
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    expect(screen.getAllByRole("img", { name: /Week 1 notes, page/ })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Show one page at a time" })).toBeInTheDocument();
+  });
+
+  it("switches the page tone", async () => {
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    const night = screen.getByRole("button", { name: /Night pages/ });
+    expect(night).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(night);
+    expect(night).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("img", { name: /page 1/ }).style.filter).toContain("invert");
+  });
+
+  it("turns pages with a swipe", () => {
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    const pages = screen.getByTestId("pdf-pages");
+    fireEvent.touchStart(pages, { touches: [{ clientX: 300, clientY: 100 }] });
+    fireEvent.touchEnd(pages, { changedTouches: [{ clientX: 150, clientY: 110 }] });
+    expect(screen.getByRole("img", { name: /page 2/ })).toBeInTheDocument();
+    fireEvent.touchStart(pages, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(pages, { changedTouches: [{ clientX: 120, clientY: 300 }] }); // a scroll, not a swipe
+    expect(screen.getByRole("img", { name: /page 2/ })).toBeInTheDocument();
+  });
+
+  it("opens a full-screen focus view and leaves it with Escape", async () => {
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    const reader = screen.getByLabelText(/arrow keys/);
+    await userEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    expect(reader).toHaveClass("fixed");
+    fireEvent.keyDown(reader, { key: "Escape" });
+    expect(await screen.findByRole("button", { name: "Full screen" })).toBeInTheDocument();
+    expect(reader).not.toHaveClass("fixed");
   });
 });

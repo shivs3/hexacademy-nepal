@@ -577,3 +577,9 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Mail DNS for the sending domain hexcodenepal.com is live: Zoho MX, SPF `include:zohomail.com`, DKIM selector `zmail`, DMARC `p=none`. hexacademynepal.com has no mail records. The VPS reaches `smtppro.zoho.com` on 465 and 587.
 - Checks: backend 546 passed; frontend tsc, eslint, vitest 162 passed.
 
+
+## Easier PDF reading on lesson pages (2026-12-14)
+
+- New `frontend/components/learning/pdf-reader.tsx` replaces the simple page viewer in `lesson-files.tsx`. ADR-062 lists what it adds: zoom, fit page, continuous scroll, page jump, sepia and night tones, full screen or focus view, swipe, shortcuts, and resume at the last page.
+- There are no backend changes. The page images, the no-download policy and ADR-055 are unchanged.
+- Tests: `lesson-files.test.tsx` gains 7 reader tests. Frontend: 169 vitest passed; tsc, eslint and `npm run build` are clean.

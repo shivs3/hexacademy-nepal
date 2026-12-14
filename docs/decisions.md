@@ -334,3 +334,22 @@ Every send refuses with 409 `email_not_configured` while a non-delivering backen
 
 **Trade-off.** Changing mail settings needs server access rather than a dashboard form, which is safer for a one-developer operation but less convenient. Manual "mark verified" relies on staff judgement, so it is audited.
 
+
+## ADR-062: A PDF reader built on page images, not pdf.js
+
+**Context.** Learners found lesson PDFs hard to read. The viewer showed one fixed-width page at a time, with no zoom, page jump or full screen, and it always reopened at page 1. ADR-055 keeps the original PDF away from the browser, which rules out pdf.js and its built-in reader.
+
+**Decision.** `components/learning/pdf-reader.tsx` adds reading aids on top of the same server-rendered page images (1600 px WebP):
+
+- Zoom from 50% to 300%. Wide pages scroll sideways.
+- "Fit whole page" sizes the page to the screen height.
+- One page at a time, or continuous scrolling through every page with lazy loading.
+- A page-number box to jump to any page.
+- Light, sepia and night page tones, done with a CSS filter on the image.
+- Full screen, falling back to a fixed focus view where the browser has no element full screen (iPhone Safari).
+- Swipe to turn pages on touch screens, and keyboard shortcuts (←/→, Home/End, +/−, 0, F, Esc).
+- It reopens at the page last read, with a "Start from page 1" link.
+
+The last page and the reader preferences are stored in `localStorage` per browser. That is a convenience, not a record, so a blocked storage only means the reader forgets.
+
+**Not done, and why.** Text selection and in-document search would need the text layer sent to the browser, which ADR-055 rules out. Thumbnails would download every page image up front. If zoom above 200% looks soft on high-density screens, raise `RENDER_WIDTH` in `backend/common/pdf_pages.py` and re-render with `manage.py render_lesson_pdfs`, at the cost of more storage and CPU on the shared server.
