@@ -597,3 +597,10 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Admin > Users > a user > **Reset password**: generate a strong password (shown once, with Copy) or type one. Backend: `services.set_password_by_staff`, `AdminUserViewSet.set_password` (`set-password` action), `StaffPasswordSetSerializer`. Frontend: `components/commerce/admin/reset-password-dialog.tsx`, wired in `user-access-manager.tsx` when `canManageStatus`.
 - Rules: `accounts.manage_user_status`; staff/super-admin targets need a super admin; self refused; user signed out everywhere; audited without the password (ADR-064).
 - Tests: `apps/accounts/tests/test_staff_password.py` (6) and `reset-password-dialog.test.tsx` (4). Backend 552 passed; frontend 175 passed; tsc, eslint, ruff, OpenAPI validation, migration check and production build clean.
+
+## Email connected; verification required again (2026-12-15)
+
+- Production now sends through Zoho: `smtppro.zoho.com:465` (SSL), From `Hexacademy Nepal <noreply@hexcodenepal.com>`, set with `configure-smtp.sh`. The previous `.env` is kept as a timestamped backup.
+- `EMAIL_VERIFICATION_REQUIRED=true`: new sign-ups get a link; buying, enrolling and formal exams need a verified email.
+- Verified: Zoho accepted the script's test messages and a `send_mail` from the app's backend; `delivery_status()` reports `delivers: true`. Inbox arrival was not checked by code, because IMAP is off on the noreply mailbox.
+- At switch-on, 7 accounts were unverified; links had not been sent yet.

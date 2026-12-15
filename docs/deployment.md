@@ -224,7 +224,7 @@ What has been verified locally, what has not, and what must happen before real l
 | Exams | Ready | Server-side deadlines, snapshots, row-locked finalisation, no answer keys before release (M4 tests) |
 | Payments | **Blocked on merchant accounts** | Only the local sandbox has been exercised. Khalti and eSewa need credentials and the staging test above |
 | Live classes | Ready (manual links) | Meet/Zoom APIs not integrated; instructors paste links |
-| Email | **Not verified** | Console backend only; configure SMTP with SPF/DKIM/DMARC |
+| Email | **Connected** | Zoho SMTP (noreply@hexcodenepal.com); SPF, DKIM and DMARC records live |
 | Security headers / CSP | Ready | `check --deploy` clean under production settings; nonce CSP with an E2E violation check |
 | Dependencies | Ready | `pip-audit`: none. `npm audit --omit=dev`: none. Two moderate advisories remain in dev-only tooling (`postcss-selector-parser` via `@tailwindcss/typography`, build-time only) |
 | Accessibility | Ready (automated) | axe WCAG 2.1 A/AA passes on public, dashboard, admin and exam-player pages; a manual keyboard and screen-reader pass is still recommended |
