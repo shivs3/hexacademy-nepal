@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import logging
+import secrets
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core import signing
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from rest_framework.exceptions import ValidationError
 
 from apps.audit import services as audit
 from common.exceptions import DomainError
@@ -174,3 +178,43 @@ def set_user_active(*, target: User, is_active: bool, actor: User, request=None)
     target.save(update_fields=["is_active"])
     audit.record("account.status_changed", actor=actor, target=target, request=request, is_active=is_active)
     return target
+
+
+def generate_password() -> str:
+    """A random 16-character password (about 95 bits), easy to read out: no 0/O or 1/l/I."""
+    alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    while True:
+        password = "".join(secrets.choice(alphabet) for _ in range(16))
+        if any(c.isdigit() for c in password) and any(c.isupper() for c in password):
+            return password
+
+
+def set_password_by_staff(*, target: User, actor: User, password: str | None = None, request=None) -> str | None:
+    """Give another user a new password. Returns the password only when it was generated here.
+
+    The target's existing sessions stop working (Django ties sessions to the password hash), so
+    whoever knew the old password is signed out. Staff and super-administrator accounts can only be
+    reset by a super administrator, so support staff cannot take over a more privileged account.
+    """
+    if target.pk == actor.pk:
+        raise DomainError("Change your own password from your profile.", code="self_modification", status_code=403)
+    staff_roles = [s for s in roles.role_slugs_for(target) if s in roles.ROLES and roles.ROLES[s].staff]
+    privileged = target.is_superuser or target.is_staff or bool(staff_roles)
+    if privileged and not actor.is_superuser:
+        raise DomainError(
+            "Only a super administrator can reset the password of a staff account.",
+            code="permission_denied",
+            status_code=403,
+        )
+    generated = password is None
+    if generated:
+        password = generate_password()
+    else:
+        try:
+            validate_password(password, user=target)
+        except DjangoValidationError as exc:
+            raise ValidationError({"password": list(exc.messages)}) from exc
+    target.set_password(password)
+    target.save(update_fields=["password"])
+    audit.record("account.password_set_by_staff", actor=actor, target=target, request=request, generated=generated)
+    return password if generated else None

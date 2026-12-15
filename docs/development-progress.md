@@ -590,3 +590,10 @@ Update this file at the end of every milestone. Only record what was actually ex
 - A per-viewer server-side watermark was added, then removed on the owner's request (2026-12-15). Page images are served exactly as before.
 - Tests: backend 546 passed; frontend 171 passed; tsc, eslint and build are clean.
 - No website can block OS or phone screenshots, screen recording, or cameras. That would need a native app (FLAG_SECURE on Android).
+
+
+## Staff password reset (2026-12-15)
+
+- Admin > Users > a user > **Reset password**: generate a strong password (shown once, with Copy) or type one. Backend: `services.set_password_by_staff`, `AdminUserViewSet.set_password` (`set-password` action), `StaffPasswordSetSerializer`. Frontend: `components/commerce/admin/reset-password-dialog.tsx`, wired in `user-access-manager.tsx` when `canManageStatus`.
+- Rules: `accounts.manage_user_status`; staff/super-admin targets need a super admin; self refused; user signed out everywhere; audited without the password (ADR-064).
+- Tests: `apps/accounts/tests/test_staff_password.py` (6) and `reset-password-dialog.test.tsx` (4). Backend 552 passed; frontend 175 passed; tsc, eslint, ruff, OpenAPI validation, migration check and production build clean.

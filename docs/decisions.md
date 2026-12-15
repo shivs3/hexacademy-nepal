@@ -366,3 +366,17 @@ The last page and the reader preferences are stored in `localStorage` per browse
 - iOS long-press save is disabled on page images.
 
 **Limits.** A recorder that is already running, a Mac or phone screenshot, and a camera are not stopped. Real blocking needs a native app: Android's FLAG_SECURE turns screenshots and recordings black, and iOS can detect recording and hide content. For video, DRM streaming (Widevine/FairPlay through a managed video service) shows black in most screen recorders.
+
+
+## ADR-064: Staff can reset a user's password
+
+**Context.** Email is paused on production, so learners who forget their password cannot use the emailed reset link. Staff need a way to let them back in without seeing or storing anyone's password.
+
+**Decision.** `POST /api/v1/admin/users/{id}/set-password/` (Admin > Users > a user > Reset password).
+- Permission `accounts.manage_user_status` (support staff and super admins). Staff or super-admin accounts can be reset only by a super admin, so support staff cannot take over a more privileged account. Nobody resets their own password here; the profile form asks for the current one.
+- Staff either let the server generate a 16-character password (no look-alike characters, about 95 bits) or type one, which goes through the same Django validators as sign-up.
+- A generated password is returned once in the response (`Cache-Control: no-store`) and shown once in the dialog with a Copy button. It is stored only as a hash. A typed one is never echoed back.
+- Saving the new hash signs the user out of every session (Django ties sessions to the password hash).
+- Audit action `account.password_set_by_staff` records actor, target and whether it was generated, never the password.
+
+**Trade-off.** Staff briefly know the password, so the dialog tells them to share it privately and ask the learner to change it from their profile. When email is back on, the emailed reset link remains the better self-service path.

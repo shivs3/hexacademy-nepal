@@ -155,3 +155,9 @@ class UserStatusSerializer(serializers.Serializer):
 
 class UserRolesSerializer(serializers.Serializer):
     roles = serializers.ListField(child=serializers.ChoiceField(choices=roles.ASSIGNABLE_ROLES), allow_empty=True)
+
+
+class StaffPasswordSetSerializer(serializers.Serializer):
+    """Leave ``password`` out to have the server generate one (returned once in the response)."""
+
+    password = serializers.CharField(trim_whitespace=False, max_length=128, required=False)

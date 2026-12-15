@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, ClipboardList, Inbox, MailCheck, Users } from "lucide-react";
+import { ArrowLeft, BookOpen, ClipboardList, Inbox, KeyRound, MailCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 import type { AccessOption, AccessOptions, AdminAccessRequest, UserAccess } from "@/types/access";
 
 import { AccessRequestDecision, type Decision } from "./access-request-decision";
+import { ResetPasswordDialog } from "./reset-password-dialog";
 
 type Pending = { title: string; description: string; label: string; tone: "primary" | "danger"; run: () => Promise<string> };
 
@@ -49,6 +50,7 @@ export function UserAccessManager({
   const { data: options } = useApiResource<AccessOptions>("/admin/access/options/");
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [deciding, setDeciding] = useState<{ request: AdminAccessRequest; decision: Decision } | null>(null);
   const toast = useToast();
 
@@ -144,6 +146,12 @@ export function UserAccessManager({
                   Mark verified
                 </Button>
               </>
+            )}
+            {canManageStatus && (
+              <Button size="sm" variant="outline" onClick={() => setResetting(true)}>
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                Reset password
+              </Button>
             )}
             {user.is_active && (
               <Button asChild size="sm" variant="outline">
@@ -407,6 +415,9 @@ export function UserAccessManager({
         loading={busy}
         onConfirm={confirm}
       />
+      {canManageStatus && (
+        <ResetPasswordDialog open={resetting} onOpenChange={setResetting} userId={user.id} email={user.email} />
+      )}
       <AccessRequestDecision
         request={deciding?.request ?? null}
         decision={deciding?.decision ?? "approve"}

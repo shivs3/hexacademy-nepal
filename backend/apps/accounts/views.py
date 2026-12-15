@@ -24,6 +24,7 @@ from .serializers import (
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
+    StaffPasswordSetSerializer,
     UserRolesSerializer,
     UserStatusSerializer,
 )
@@ -233,6 +234,32 @@ class AdminUserViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
     def mark_verified(self, request, pk=None):
         user = email_admin.mark_verified(target=self.get_object(), actor=request.user, request=request)
         return Response(AdminUserSerializer(user).data)
+
+    @extend_schema(
+        request=StaffPasswordSetSerializer,
+        responses=inline_serializer(
+            "StaffPasswordSetResult",
+            {"detail": serializers.CharField(), "password": serializers.CharField(allow_null=True)},
+        ),
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="set-password",
+        permission_classes=[HasPerm("accounts.manage_user_status")],
+        throttle_classes=[ScopedRateThrottle],
+    )
+    def set_password(self, request, pk=None):
+        serializer = StaffPasswordSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        target = self.get_object()
+        generated = services.set_password_by_staff(
+            target=target, actor=request.user, password=serializer.validated_data.get("password"), request=request
+        )
+        detail = f"Password changed for {target.email}. They have been signed out everywhere."
+        response = Response({"detail": detail, "password": generated})
+        response["Cache-Control"] = "no-store"
+        return response
 
     @extend_schema(request=UserRolesSerializer, responses=AdminUserSerializer)
     @action(detail=True, methods=["put"], permission_classes=[HasPerm("accounts.assign_roles")])
