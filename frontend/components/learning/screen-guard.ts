@@ -12,8 +12,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
  *   Win+Shift+S on Windows) briefly hide the pages and overwrite the clipboard, when the browser
  *   gets to see those keys at all (the operating system often handles them first).
  * - Printing is blocked (Ctrl/Cmd+P) and the files are left out of any printout.
- *
- * The server-side watermark (backend common/watermark.py) is what makes a copy traceable.
  */
 
 const FLASH_MS = 2500;

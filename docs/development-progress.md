@@ -586,8 +586,7 @@ Update this file at the end of every milestone. Only record what was actually ex
 
 ## Screenshot deterrents for lesson files (2026-12-14)
 
-ADR-063 covers the details.
-- PDF pages are stamped per viewer on the server, in `common/watermark.py` and `catalog.resources.page_response`.
-- `frontend/components/learning/screen-guard.ts` hides lesson files when the window loses focus, on Print Screen and screenshot shortcuts, and when printing.
-- Tests: backend 548 passed, with new `backend/tests/test_watermark.py` and an updated page test in learning. Frontend 171 passed; tsc, eslint and build are clean.
-- Not blockable by any website: OS and phone screenshots, screen recording, and cameras.
+- `frontend/components/learning/screen-guard.ts` hides lesson files when the window loses focus, on Print Screen and screenshot shortcuts, and when printing (ADR-063).
+- A per-viewer server-side watermark was added, then removed on the owner's request (2026-12-15). Page images are served exactly as before.
+- Tests: backend 546 passed; frontend 171 passed; tsc, eslint and build are clean.
+- No website can block OS or phone screenshots, screen recording, or cameras. That would need a native app (FLAG_SECURE on Android).

@@ -17,16 +17,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
 
 from django.conf import settings
-from django.core.cache import caches
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import FileResponse, HttpResponse, HttpResponseRedirect
-from django.utils import timezone
 
 from apps.audit import services as audit
 from common.pdf_pages import WORKERS, PdfError, page_count, render_pages
-from common.watermark import stamp_image
 
 from .models import Lesson, LessonResource, LessonResourcePage
 
@@ -318,35 +315,8 @@ def _inline(file, content_type: str):
     return response
 
 
-def watermark_text(user) -> str:
-    """Who is looking, and when (Nepal time): printed across every page they are served."""
-    when = timezone.localtime().strftime("%Y-%m-%d %H:%M")
-    if user is None or not user.is_authenticated:
-        return f"Hexacademy Nepal · free preview\n{when} NPT"
-    who = f"{user.full_name} · {user.email}" if user.full_name else user.email
-    return f"{who}\nHexacademy Nepal · {when} NPT · #{user.pk}"
-
-
-def _clean_page_bytes(page: LessonResourcePage) -> bytes:
-    """The stored page image, from the local page cache when possible (object storage is slow)."""
-    cache = caches["pages"]
-    key = f"lesson-page:{page.pk}:{page.image.name}"  # a re-render stores a new file name
-    data = cache.get(key)
-    if data is None:
-        with page.image.open("rb") as fh:
-            data = fh.read()
-        cache.set(key, data)
-    return data
-
-
-def page_response(page: LessonResourcePage, user):
-    """The page image, stamped for this viewer (see common.watermark). Never the clean original."""
-    data = stamp_image(_clean_page_bytes(page), watermark_text(user))
-    response = HttpResponse(data, content_type="image/webp")
-    response["Content-Disposition"] = "inline"
-    # Private to this browser for a few minutes, so turning back a page doesn't stamp it again.
-    response["Cache-Control"] = "private, max-age=300"
-    return response
+def page_response(page: LessonResourcePage):
+    return _inline(page.image, "image/webp")
 
 
 def view_response(resource: LessonResource):

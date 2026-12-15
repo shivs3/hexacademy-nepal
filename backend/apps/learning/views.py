@@ -200,7 +200,7 @@ class LessonResourcePageView(APIView):
             resource__render_status=LessonResource.RenderStatus.READY,
             number=number,
         )
-        return resources.page_response(page, request.user)
+        return resources.page_response(page)
 
 
 class LessonResourceView(APIView):

@@ -354,21 +354,15 @@ The last page and the reader preferences are stored in `localStorage` per browse
 
 **Not done, and why.** Text selection and in-document search would need the text layer sent to the browser, which ADR-055 rules out. Thumbnails would download every page image up front. If zoom above 200% looks soft on high-density screens, raise `RENDER_WIDTH` in `backend/common/pdf_pages.py` and re-render with `manage.py render_lesson_pdfs`, at the cost of more storage and CPU on the shared server.
 
-## ADR-063: Viewer watermark and capture deterrents for lesson files
+## ADR-063: Capture deterrents for lesson files (no watermark)
 
-**Context.** The owner asked to block screenshots of lesson pages. No web page can do that. Screenshots are taken by the operating system (Print Screen, Cmd+Shift+4, the Snipping Tool, phone buttons), and a camera can photograph any screen. Browsers give pages no way to prevent or reliably detect either. The realistic goal is to make copies traceable and to stop the easy cases.
+**Context.** The owner asked to stop screenshots and screen recording of lesson files. A web page cannot block either. Screenshots and recordings are made by the operating system (Print Screen, Cmd+Shift+4, the Snipping Tool, phone buttons, OBS or built-in recorders), and browsers give pages no API to prevent or reliably detect them. A per-viewer watermark was tried and removed at the owner's request.
 
-**Decision.**
+**Decision.** `frontend/components/learning/screen-guard.ts` adds the deterrents a browser allows:
 
-1. **Traceable pages (server).** `common/watermark.py` stamps every PDF page image as it is served. The stamp is the viewer's name, email and account number, plus the time in Nepal time, tiled faintly and diagonally across the whole page. Anonymous preview visitors get "free preview". The stamp is burned into the pixels, so it can't be removed in developer tools. The stored page images stay clean.
-   - The page endpoint now streams from storage through Django instead of redirecting to a signed R2 URL.
-   - It takes about 60–120 ms per page on a Mac; the VPS is slower.
-   - Responses are `private, max-age=300`, so turning back a page doesn't stamp it again.
-   - Clean page images are kept in a local disk cache (`CACHES["pages"]`, `backend/var/page-cache`, at most 1500 entries, about 300 MB). Fetching a page from R2 took about 1.6 s on the VPS, so only the first view of a page pays that.
-2. **Deterrents (browser).** `components/learning/screen-guard.ts`:
-   - Lesson files are hidden while the window is in the background or the tab is hidden. Focus moving into the lesson video iframe is exempt.
-   - Print Screen and the Cmd+Shift+3/4/5 and Win+Shift+S shortcuts hide the files for 2.5 s and overwrite the clipboard, when the browser sees those keys at all.
-   - Ctrl/Cmd+P is blocked, and the files are left out of printouts.
-   - iOS long-press save is disabled on page images.
+- Lesson files are hidden while the window is in the background or the tab is hidden. That covers switching to a snipping tool, a recorder or another app. Focus moving into the lesson video iframe is exempt.
+- Print Screen and the Cmd+Shift+3/4/5 and Win+Shift+S shortcuts hide the files for 2.5 s and overwrite the clipboard, when the browser sees those keys at all.
+- Ctrl/Cmd+P is blocked, and the files are left out of printouts.
+- iOS long-press save is disabled on page images.
 
-**Limits, stated to the owner.** Mac and phone screenshots, screen recorders and cameras are not blocked. The watermark is what lets the owner identify who leaked a copy. Lesson images and text files are not watermarked.
+**Limits.** A recorder that is already running, a Mac or phone screenshot, and a camera are not stopped. Real blocking needs a native app: Android's FLAG_SECURE turns screenshots and recordings black, and iOS can detect recording and hide content. For video, DRM streaming (Widevine/FairPlay through a managed video service) shows black in most screen recorders.
