@@ -428,7 +428,7 @@ function PageImage({
           draggable={false}
           onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className="pointer-events-none h-full w-full object-contain"
+          className="pointer-events-none h-full w-full object-contain [-webkit-touch-callout:none]"
           style={filter ? { filter } : undefined}
           {...noSave}
         />

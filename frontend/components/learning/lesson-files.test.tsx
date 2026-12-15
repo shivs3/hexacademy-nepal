@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -141,5 +141,35 @@ describe("LessonFiles", () => {
     fireEvent.keyDown(reader, { key: "Escape" });
     expect(await screen.findByRole("button", { name: "Full screen" })).toBeInTheDocument();
     expect(reader).not.toHaveClass("fixed");
+  });
+
+  it("hides the files while the window is in the background", async () => {
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    const reader = () => screen.getByLabelText(/arrow keys/).closest("[aria-hidden], .print\\:hidden") as HTMLElement;
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(/hidden while this window isn't in use/);
+    expect(reader()).toHaveClass("invisible");
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(reader()).not.toHaveClass("invisible");
+  });
+
+  it("briefly hides the files on Print Screen and blocks printing", () => {
+    vi.useFakeTimers();
+    render(<LessonFiles lessonId={3} files={[pdf()]} />);
+    fireEvent.keyUp(window, { key: "PrintScreen" });
+    expect(screen.getByRole("status")).toHaveTextContent(/Screenshots of lesson files aren't allowed/);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(false); // print prevented
+    expect(screen.getByRole("status")).toHaveTextContent(/can't be printed/);
+    vi.useRealTimers();
   });
 });

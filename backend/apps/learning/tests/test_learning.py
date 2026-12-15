@@ -1,7 +1,9 @@
+import io
 from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 from rest_framework.test import APIClient
 
 from apps.accounts import roles
@@ -215,8 +217,15 @@ def test_pdf_pages_are_authorised_per_lesson(
     enroll_free(student.user, course)
     res = student.get(page_url)
     assert res.status_code == 200
-    assert res["Content-Type"] == "image/webp" and res["Cache-Control"] == "private, no-store"
+    assert res["Content-Type"] == "image/webp" and res["Cache-Control"] == "private, max-age=300"
     assert res["Content-Disposition"].startswith("inline")
+    # Stamped for this viewer: never the clean stored image, same page size.
+    stored = resource.pages.get(number=1)
+    with stored.image.open("rb") as fh:
+        clean = fh.read()
+    assert res.content != clean
+    with Image.open(io.BytesIO(res.content)) as served:
+        assert served.format == "WEBP" and served.size == (stored.width, stored.height)
     assert student.get(f"/api/v1/lessons/{first.pk}/resources/{resource.pk}/pages/3/").status_code == 404
     # Addressed through its own lesson only (no IDOR via another lesson).
     assert student.get(f"/api/v1/lessons/{second.pk}/resources/{resource.pk}/pages/1/").status_code == 404

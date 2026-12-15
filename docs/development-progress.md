@@ -583,3 +583,11 @@ Update this file at the end of every milestone. Only record what was actually ex
 - New `frontend/components/learning/pdf-reader.tsx` replaces the simple page viewer in `lesson-files.tsx`. ADR-062 lists what it adds: zoom, fit page, continuous scroll, page jump, sepia and night tones, full screen or focus view, swipe, shortcuts, and resume at the last page.
 - There are no backend changes. The page images, the no-download policy and ADR-055 are unchanged.
 - Tests: `lesson-files.test.tsx` gains 7 reader tests. Frontend: 169 vitest passed; tsc, eslint and `npm run build` are clean.
+
+## Screenshot deterrents for lesson files (2026-12-14)
+
+ADR-063 covers the details.
+- PDF pages are stamped per viewer on the server, in `common/watermark.py` and `catalog.resources.page_response`.
+- `frontend/components/learning/screen-guard.ts` hides lesson files when the window loses focus, on Print Screen and screenshot shortcuts, and when printing.
+- Tests: backend 548 passed, with new `backend/tests/test_watermark.py` and an updated page test in learning. Frontend 171 passed; tsc, eslint and build are clean.
+- Not blockable by any website: OS and phone screenshots, screen recording, and cameras.
