@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
 
 from django.conf import settings
+from django.core.cache import caches
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -326,10 +327,21 @@ def watermark_text(user) -> str:
     return f"{who}\nHexacademy Nepal · {when} NPT · #{user.pk}"
 
 
+def _clean_page_bytes(page: LessonResourcePage) -> bytes:
+    """The stored page image, from the local page cache when possible (object storage is slow)."""
+    cache = caches["pages"]
+    key = f"lesson-page:{page.pk}:{page.image.name}"  # a re-render stores a new file name
+    data = cache.get(key)
+    if data is None:
+        with page.image.open("rb") as fh:
+            data = fh.read()
+        cache.set(key, data)
+    return data
+
+
 def page_response(page: LessonResourcePage, user):
     """The page image, stamped for this viewer (see common.watermark). Never the clean original."""
-    with page.image.open("rb") as fh:
-        data = stamp_image(fh.read(), watermark_text(user))
+    data = stamp_image(_clean_page_bytes(page), watermark_text(user))
     response = HttpResponse(data, content_type="image/webp")
     response["Content-Disposition"] = "inline"
     # Private to this browser for a few minutes, so turning back a page doesn't stamp it again.

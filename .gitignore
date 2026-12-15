@@ -32,3 +32,6 @@ backups/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local cache of lesson page images (see CACHES["pages"])
+backend/var/

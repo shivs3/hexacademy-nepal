@@ -364,6 +364,7 @@ The last page and the reader preferences are stored in `localStorage` per browse
    - The page endpoint now streams from storage through Django instead of redirecting to a signed R2 URL.
    - It takes about 60–120 ms per page on a Mac; the VPS is slower.
    - Responses are `private, max-age=300`, so turning back a page doesn't stamp it again.
+   - Clean page images are kept in a local disk cache (`CACHES["pages"]`, `backend/var/page-cache`, at most 1500 entries, about 300 MB). Fetching a page from R2 took about 1.6 s on the VPS, so only the first view of a page pays that.
 2. **Deterrents (browser).** `components/learning/screen-guard.ts`:
    - Lesson files are hidden while the window is in the background or the tab is hidden. Focus moving into the lesson video iframe is exempt.
    - Print Screen and the Cmd+Shift+3/4/5 and Win+Shift+S shortcuts hide the files for 2.5 s and overwrite the clipboard, when the browser sees those keys at all.

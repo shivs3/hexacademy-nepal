@@ -2,6 +2,7 @@ import io
 from decimal import Decimal
 
 import pytest
+from django.core.cache import caches
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 from rest_framework.test import APIClient
@@ -224,6 +225,8 @@ def test_pdf_pages_are_authorised_per_lesson(
     with stored.image.open("rb") as fh:
         clean = fh.read()
     assert res.content != clean
+    # The clean page is cached locally, so the next viewer is not fetched from storage again.
+    assert caches["pages"].get(f"lesson-page:{stored.pk}:{stored.image.name}") == clean
     with Image.open(io.BytesIO(res.content)) as served:
         assert served.format == "WEBP" and served.size == (stored.width, stored.height)
     assert student.get(f"/api/v1/lessons/{first.pk}/resources/{resource.pk}/pages/3/").status_code == 404

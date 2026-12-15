@@ -164,6 +164,14 @@ if REDIS_URL:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}}
 else:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# Clean lesson-PDF page images, kept on local disk so stamping a watermark per viewer doesn't
+# fetch each page from object storage again (common/watermark.py). Bounded: ~1500 x ~200 KB.
+CACHES["pages"] = {
+    "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+    "LOCATION": env("PAGE_CACHE_DIR", default=str(BASE_DIR / "var" / "page-cache")),
+    "TIMEOUT": 60 * 60 * 24 * 7,
+    "OPTIONS": {"MAX_ENTRIES": 1500, "CULL_FREQUENCY": 4},
+}
 
 # --- Sessions and CSRF: browser auth uses HttpOnly session cookies.
 SESSION_COOKIE_NAME = "hx_session"
