@@ -380,3 +380,15 @@ The last page and the reader preferences are stored in `localStorage` per browse
 - Audit action `account.password_set_by_staff` records actor, target and whether it was generated, never the password.
 
 **Trade-off.** Staff briefly know the password, so the dialog tells them to share it privately and ask the learner to change it from their profile. When email is back on, the emailed reset link remains the better self-service path.
+
+## ADR-065: Learner dashboard lists are filtered and paged on the server
+
+**Context.** The dashboard's course and exam lists showed only the first page (20 courses, 50 exams), so learners with many assignments could not see them all.
+
+**Decision.** Filtering and paging run on the server through query parameters, and the pages use plain GET forms and links (no client JavaScript needed).
+- `/me/enrollments/`: `search`, `progress` (not started / in progress / completed, computed from `completed_at` and completed lesson progress), `ordering`.
+- `/exams/`: `search`, `scope` (`mine` by default on the dashboard), `state` (open / upcoming / closed by the exam window at request time), `kind`; ordered open first.
+- Bad values answer 400 (`common/params.py`), so typos don't silently show everything.
+- Frontend: a shared `components/ui/pagination.tsx` (numbered links with gaps, `aria-current`, filters kept in the URL). My courses: 12 per page. Exams: 12 per page; attempt history pages separately (`apage`, 10 per page, chart on page 1). A page past the end shows an empty state with a link back.
+
+**Trade-off.** Each filter change is a full page request, which keeps the lists server-rendered and shareable by URL.

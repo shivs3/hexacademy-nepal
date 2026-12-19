@@ -107,7 +107,7 @@ Public catalog endpoints only ever return published courses (archived courses st
 | GET | `/instructors/` | public | Public team members of published courses |
 | GET | `/seo/course-sitemap/` | public | `[{slug, updated_at}]` of published, indexable courses |
 | POST | `/courses/{slug}/enroll/` | authenticated | Free courses only: 201 new, 200 already enrolled. Paid courses answer **402** `payment_required` |
-| GET | `/me/enrollments/` | authenticated | Own enrollments with progress, most recently studied first |
+| GET | `/me/enrollments/` | authenticated | Own enrollments with progress, paginated (`page`, `page_size` ≤ 100). `?search=` course title, `?progress=not_started\|in_progress\|completed`, `?ordering=recent\|enrolled\|title` (default `recent`: most recently studied first). Unknown values answer 400 |
 | GET | `/me/courses/{slug}/` | authenticated | Player outline: modules, lessons, completed and locked flags |
 | GET | `/lessons/{id}/` | see access rules | 403 `not_enrolled` / `locked`, 404 `unavailable` |
 | POST | `/lessons/{id}/progress/` | active enrollment | `{completed?: bool}`; empty body records a visit. Returns `{completed, course_completed, progress}` |
@@ -146,7 +146,7 @@ Learners see published and closed exams that are open to everyone, belong to a c
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/exams/` | `?course=<slug> ?kind=practice\|formal`, paginated. Includes availability and attempts used |
+| GET | `/exams/` | `?course=<slug> ?kind=practice\|formal ?search=` (exam or course title) `?scope=mine\|all` (`mine`: exams from enrolled courses, active exam access or past attempts) `?state=open\|upcoming\|closed`, paginated (`page_size` ≤ 100). Ordered open first (closing soonest), then upcoming, then closed. Unknown values answer 400. Includes availability and attempts used |
 | GET | `/exams/{slug}/` | Settings, instructions, own attempts, `can_start` / reason |
 | POST | `/exams/{slug}/attempts/` | Starts an attempt (201) or returns the open one (200). Refusals: 404 `unavailable`, 403 `not_open`, `closed`, `not_enrolled`, `email_unverified` (formal exams only), `no_attempts_left`. Exam lists report the same reason in `availability` |
 | GET | `/attempts/{id}/` | Questions (no key, no explanation), saved answers, `deadline`, `server_time`, `furthest_position`. An overdue attempt is finalised first |

@@ -25,7 +25,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     requireUser("/dashboard"),
     searchParams,
     serverGet<Paginated<MyEnrollment>>("/me/enrollments/", { page_size: 6 }),
-    serverGet<Paginated<LearnerExam>>("/exams/", { page_size: 50 }),
+    serverGet<Paginated<LearnerExam>>("/exams/", { scope: "mine", page_size: 12 }), // open exams come first
     serverGet<Paginated<HistoryItem>>("/me/exam-attempts/", { page_size: 3 }),
     serverGet<Paginated<LearnerSession>>("/me/class-sessions/", { scope: "upcoming", page_size: 3 }),
     serverGetOrNull<MyCertificate[]>("/me/certificates/"),

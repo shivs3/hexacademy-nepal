@@ -5,9 +5,9 @@ denials carry a machine-readable reason so the player can show the right
 message (enroll, finish the previous lesson, or unavailable).
 """
 
-from django.db.models import F, Prefetch
+from django.db.models import Exists, F, OuterRef, Prefetch
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -17,9 +17,10 @@ from apps.catalog import policies, resources
 from apps.catalog.models import Course, Lesson, LessonResource, LessonResourcePage
 from apps.catalog.services import ordered_lessons
 from common.exceptions import DomainError
+from common.params import choice_param, search_param
 
 from . import services
-from .models import Enrollment
+from .models import Enrollment, LessonProgress
 from .serializers import (
     LessonViewSerializer,
     MyEnrollmentSerializer,
@@ -52,17 +53,43 @@ def _accessible_lesson(request, pk) -> tuple[Lesson, services.LessonAccess]:
     return lesson, access
 
 
+ENROLLMENT_PROGRESS = ("not_started", "in_progress", "completed")
+ENROLLMENT_ORDERING = {
+    "recent": (F("last_accessed_at").desc(nulls_last=True), "-enrolled_at"),
+    "enrolled": ("-enrolled_at",),
+    "title": ("course__title", "-enrolled_at"),
+}
+
+
+@extend_schema(
+    parameters=[
+        OpenApiParameter("search", str, description="Words in the course title"),
+        OpenApiParameter("progress", str, enum=ENROLLMENT_PROGRESS),
+        OpenApiParameter("ordering", str, enum=list(ENROLLMENT_ORDERING)),
+    ]
+)
 class MyEnrollmentsView(generics.ListAPIView):
     serializer_class = MyEnrollmentSerializer
     filter_backends: list = []
 
     def get_queryset(self):
-        return (
-            Enrollment.objects.filter(user=self.request.user, status=Enrollment.Status.ACTIVE)
+        request = self.request
+        qs = (
+            Enrollment.objects.filter(user=request.user, status=Enrollment.Status.ACTIVE)
             .exclude(course__status=Course.Status.DRAFT)
             .select_related("course__thumbnail")
-            .order_by(F("last_accessed_at").desc(nulls_last=True), "-enrolled_at")
         )
+        if search := search_param(request):
+            qs = qs.filter(course__title__icontains=search)
+        progress = choice_param(request, "progress", ENROLLMENT_PROGRESS)
+        if progress == "completed":
+            qs = qs.filter(completed_at__isnull=False)
+        elif progress:
+            started = Exists(LessonProgress.objects.filter(enrollment=OuterRef("pk"), completed_at__isnull=False))
+            qs = qs.filter(completed_at__isnull=True)
+            qs = qs.filter(started) if progress == "in_progress" else qs.exclude(started)
+        ordering = choice_param(request, "ordering", list(ENROLLMENT_ORDERING), default="recent")
+        return qs.order_by(*ENROLLMENT_ORDERING[ordering])
 
     def get_serializer(self, *args, **kwargs):
         if args and kwargs.get("many"):

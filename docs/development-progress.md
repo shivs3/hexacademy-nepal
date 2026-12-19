@@ -604,3 +604,9 @@ Update this file at the end of every milestone. Only record what was actually ex
 - `EMAIL_VERIFICATION_REQUIRED=true`: new sign-ups get a link; buying, enrolling and formal exams need a verified email.
 - Verified: Zoho accepted the script's test messages and a `send_mail` from the app's backend; `delivery_status()` reports `delivers: true`. Inbox arrival was not checked by code, because IMAP is off on the noreply mailbox.
 - At switch-on, 7 accounts were unverified; links had not been sent yet.
+
+## Dashboard filters and pagination (2026-12-19)
+
+- My courses (`/dashboard/courses`): search, progress filter, sort, 12 per page with numbered pages. Exams (`/dashboard/exams`): search, show (mine / all), when (open / upcoming / closed), type, 12 per page; attempt history paged separately (10 per page). Previously only the first API page was shown.
+- Backend: `MyEnrollmentsView` and `ExamListView` take the new parameters (ADR-065, api.md); validation helpers in `common/params.py`. Dashboard home asks for `scope=mine`.
+- Tests: `apps/learning/tests/test_enrollment_filters.py`, `apps/assessments/tests/test_exam_list_filters.py`, `components/ui/pagination.test.tsx` (7). Backend 558 passed; frontend 182 passed; tsc, eslint, ruff, OpenAPI validation, migration check and production build clean.

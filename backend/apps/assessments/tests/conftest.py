@@ -48,8 +48,9 @@ def make_exam(make_question):
     def _make(*, questions=3, status="published", course=None, marks="1", negative="0", **config):
         n = next(_seq)
         config.setdefault("instructions", "<p>Answer every question.</p>")
+        title = config.pop("title", f"Exam {n}")
         exam = Exam.objects.create(
-            title=f"Exam {n}", slug=f"exam-{n}", duration_minutes=config.pop("duration_minutes", 30), status=status,
+            title=title, slug=f"exam-{n}", duration_minutes=config.pop("duration_minutes", 30), status=status,
             course=course, published_at=timezone.now() if status != "draft" else None, **config,
         )  # fmt: skip
         for i in range(questions):

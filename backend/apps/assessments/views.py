@@ -5,8 +5,9 @@ Question content is read from the attempt snapshot, never from the bank, and
 answer keys only appear in the result review after release.
 """
 
-from django.db.models import Prefetch, Q
+from django.db.models import Case, IntegerField, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import generics, serializers, status
 from rest_framework.response import Response
@@ -14,6 +15,7 @@ from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.learning.models import Enrollment
+from common.params import choice_param, search_param
 
 from . import attempts, results, services
 from .models import OFFERED_ON_ITS_OWN, AttemptQuestion, Exam, ExamAccess, ExamAttempt
@@ -46,10 +48,36 @@ def _own_attempt(request, pk) -> ExamAttempt:
     return attempts.expire_if_overdue(attempt)
 
 
+EXAM_STATES = ("open", "upcoming", "closed")
+EXAM_SCOPES = ("mine", "all")
+
+
+def _exam_windows(now):
+    """Database versions of "open now", "opens later" and "closed" (per-learner rules such as
+    attempts left are still applied by `attempts.eligibility` and shown as `availability`)."""
+    published = Q(status=Exam.Status.PUBLISHED)
+    started = Q(opens_at__isnull=True) | Q(opens_at__lte=now)
+    not_ended = Q(closes_at__isnull=True) | Q(closes_at__gt=now)
+    return {
+        "open": published & started & not_ended,
+        "upcoming": published & Q(opens_at__gt=now) & not_ended,
+        "closed": Q(status=Exam.Status.CLOSED) | Q(closes_at__lte=now),
+    }
+
+
 @extend_schema(
     parameters=[
         OpenApiParameter("course", str, description="Course slug"),
         OpenApiParameter("kind", str, enum=[c for c, _ in Exam.Kind.choices]),
+        OpenApiParameter("search", str, description="Words in the exam or course title"),
+        OpenApiParameter("state", str, enum=EXAM_STATES),
+        OpenApiParameter(
+            "scope",
+            str,
+            enum=EXAM_SCOPES,
+            description="mine: exams from your courses, given to you, bought or already attempted. "
+            "all (default): also free and paid exams you could still get.",
+        ),
     ]
 )
 class ExamListView(generics.ListAPIView):
@@ -57,15 +85,32 @@ class ExamListView(generics.ListAPIView):
     filter_backends: list = []
 
     def get_queryset(self):
-        qs = learner_exams(self.request.user)
-        if course := self.request.query_params.get("course"):
+        request, user = self.request, self.request.user
+        qs = learner_exams(user)
+        if course := request.query_params.get("course"):
             qs = qs.filter(course__slug=course)
-        if kind := self.request.query_params.get("kind"):
+        if kind := choice_param(request, "kind", [c for c, _ in Exam.Kind.choices]):
             qs = qs.filter(kind=kind)
-        mine = ExamAttempt.objects.filter(user=self.request.user)
+        if search := search_param(request):
+            qs = qs.filter(Q(title__icontains=search) | Q(course__title__icontains=search))
+        if choice_param(request, "scope", EXAM_SCOPES, default="all") == "mine":
+            enrolled = Enrollment.objects.filter(user=user, status=Enrollment.Status.ACTIVE).values("course_id")
+            granted = ExamAccess.objects.filter(user=user, status=ExamAccess.Status.ACTIVE).values("exam_id")
+            attempted = ExamAttempt.objects.filter(user=user).values("exam_id")
+            qs = qs.filter(Q(course_id__in=enrolled) | Q(pk__in=granted) | Q(pk__in=attempted))
+        windows = _exam_windows(timezone.now())
+        if state := choice_param(request, "state", EXAM_STATES):
+            qs = qs.filter(windows[state])
+        mine = ExamAttempt.objects.filter(user=user)
         qs = services.with_pool_totals(qs).prefetch_related(Prefetch("attempts", queryset=mine, to_attr="my_attempts"))
-        # Open exams first (by closing time), then closed ones.
-        return qs.order_by("status", "closes_at", "-published_at")
+        # Open exams first (closing soonest), then upcoming (opening soonest), then closed (newest).
+        rank = Case(
+            When(windows["open"], then=Value(0)),
+            When(windows["upcoming"], then=Value(1)),
+            default=Value(2),
+            output_field=IntegerField(),
+        )
+        return qs.annotate(window_rank=rank).order_by("window_rank", "closes_at", "opens_at", "-published_at", "pk")
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
