@@ -10,6 +10,10 @@
 - Teaching assistants listed on a course can see that course's exams and
   results. They never see the question bank or answer keys.
 
+- ``assessments.review_written_answers`` (instructors, teaching assistants,
+  exam coordinators): mark the written answer sheets assigned to them. Staff
+  who can edit an exam assign its reviewers and may mark its sheets themselves.
+
 Finance and content staff get none of these, so they never see answer keys.
 """
 
@@ -23,6 +27,7 @@ from .models import Exam, Question
 MANAGE_BANK = "assessments.manage_question_bank"
 MANAGE_EXAMS = "assessments.manage_exams"
 AUTHOR = "assessments.author_course_assessments"
+REVIEW = "assessments.review_written_answers"
 
 
 def _active(user) -> bool:
@@ -104,3 +109,33 @@ def can_create_exam_for(user, course_id: int | None) -> bool:
     if can_manage_exams(user):
         return True
     return course_id is not None and course_id in authored_course_ids(user)
+
+
+# --- Written answer reviews ----------------------------------------------------------
+
+
+def can_review(user) -> bool:
+    """May be assigned answer sheets to mark."""
+    return _active(user) and (user.has_perm(REVIEW) or user.has_perm(MANAGE_EXAMS))
+
+
+def can_open_reviews(user) -> bool:
+    return can_review(user) or can_manage_exams(user) or bool(authored_course_ids(user))
+
+
+def visible_reviews(user):
+    """Reviews this user may open: every one for exam managers; otherwise the
+    ones assigned to them and those of exams they can edit."""
+    from .models import WrittenReview
+
+    if can_manage_exams(user):
+        return WrittenReview.objects.all()
+    if not _active(user):
+        return WrittenReview.objects.none()
+    mine = Q(reviewer=user) if can_review(user) else Q(pk__in=[])
+    return WrittenReview.objects.filter(mine | Q(attempt__exam__course_id__in=authored_course_ids(user)))
+
+
+def can_mark(user, review) -> bool:
+    exam = review.attempt.exam
+    return (review.reviewer_id == user.pk and can_review(user)) or can_edit_exam(user, exam)

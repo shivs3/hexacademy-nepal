@@ -122,7 +122,9 @@ export function draftProblems(d: Draft): string[] {
   if (!d.subject) problems.push("Choose a subject.");
   if (!d.prompt.replace(/<[^>]*>/g, "").trim() && !d.prompt.includes("data-latex") && !d.image) problems.push("Write the question.");
   const correct = d.options.filter((o) => o.is_correct).length;
-  if (d.kind === "multiple" ? correct < 1 : correct !== 1) {
+  if (d.kind === "written") {
+    // Written answers have no options; a reviewer marks them.
+  } else if (d.kind === "multiple" ? correct < 1 : correct !== 1) {
     problems.push(d.kind === "multiple" ? "Mark at least one option as correct." : "Mark exactly one option as correct.");
   }
   d.options.forEach((o, i) => {
@@ -222,8 +224,9 @@ export function QuestionEditor({
   function setKind(kind: QuestionKind) {
     if (!draft) return;
     let options = draft.options;
-    if (kind === "true_false") options = trueFalse();
-    else if (draft.kind === "true_false") options = [blankOption(), blankOption(), blankOption(), blankOption()];
+    if (kind === "written") options = [];
+    else if (kind === "true_false") options = trueFalse();
+    else if (draft.kind === "true_false" || draft.kind === "written") options = [blankOption(), blankOption(), blankOption(), blankOption()];
     else if (kind === "single" && options.filter((o) => o.is_correct).length > 1) {
       let seen = false;
       options = options.map((o) => {
@@ -232,7 +235,7 @@ export function QuestionEditor({
         return { ...o, is_correct: keep };
       });
     }
-    update({ kind, options });
+    update({ kind, options, ...(kind === "written" ? { default_negative_marks: "0" } : {}) });
   }
 
   function setOption(index: number, patch: Partial<AdminOption>) {
@@ -339,6 +342,11 @@ export function QuestionEditor({
             </CardBody>
           </Card>
 
+          {draft.kind === "written" ? (
+            <Alert tone="info">
+              Learners answer this question on paper and upload a PDF. A reviewer awards between 0 and the question&apos;s marks. Use the marking guide below to say what a full answer contains.
+            </Alert>
+          ) : (
           <Card>
             <CardHeader>
               <CardTitle>Options</CardTitle>
@@ -422,11 +430,16 @@ export function QuestionEditor({
               )}
             </CardBody>
           </Card>
+          )}
 
           <Card>
             <CardHeader>
-              <CardTitle>Explanation</CardTitle>
-              <p className="text-sm text-muted">Shown with the results only when the exam allows explanations.</p>
+              <CardTitle>{draft.kind === "written" ? "Marking guide and model answer" : "Explanation"}</CardTitle>
+              <p className="text-sm text-muted">
+                {draft.kind === "written"
+                  ? "Reviewers see this while marking. Learners see it with the result only when the exam shows model answers."
+                  : "Shown with the results only when the exam allows explanations."}
+              </p>
             </CardHeader>
             <CardBody>
               <Field label="Explanation" htmlFor="q-explanation" error={errors.explanation}>
@@ -513,9 +526,9 @@ export function QuestionEditor({
                 <Field label="Marks" htmlFor="q-marks" error={errors.default_marks}>
                   <Input id="q-marks" inputMode="decimal" value={draft.default_marks} onChange={(e) => update({ default_marks: e.target.value })} />
                 </Field>
-                <Field label="Negative" htmlFor="q-negative" error={errors.default_negative_marks} hint="Deducted when wrong">
+                {draft.kind !== "written" && <Field label="Negative" htmlFor="q-negative" error={errors.default_negative_marks} hint="Deducted when wrong">
                   <Input id="q-negative" inputMode="decimal" value={draft.default_negative_marks} onChange={(e) => update({ default_negative_marks: e.target.value })} />
-                </Field>
+                </Field>}
               </div>
               <Field label="Tags" htmlFor="q-tags" hint="Separate with commas." error={errors.tags}>
                 <Input id="q-tags" value={draft.tags} onChange={(e) => update({ tags: e.target.value })} />

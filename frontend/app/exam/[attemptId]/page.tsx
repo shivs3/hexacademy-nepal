@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { ExamPlayer } from "@/components/exams/player/exam-player";
+import { WrittenPlayer } from "@/components/exams/player/written-player";
 import { serverGetOrNull } from "@/lib/api/server";
 import { requireUser } from "@/lib/auth";
 import type { Attempt } from "@/types/assessments";
@@ -18,5 +19,5 @@ export default async function ExamAttemptPage({ params }: Props) {
   const attempt = await serverGetOrNull<Attempt>(`/attempts/${attemptId}/`);
   if (!attempt) notFound();
   if (attempt.status !== "in_progress" || attempt.questions.length === 0) redirect(`/dashboard/exams/results/${attempt.id}`);
-  return <ExamPlayer initial={attempt} />;
+  return attempt.exam.format === "written" ? <WrittenPlayer initial={attempt} /> : <ExamPlayer initial={attempt} />;
 }

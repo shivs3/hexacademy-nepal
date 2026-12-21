@@ -88,8 +88,10 @@ export type UserAccess = {
   requests: AdminAccessRequest[];
 };
 
-export type AccessOption = { id: number; title: string; price: string; detail: string };
-export type AccessOptions = { courses: AccessOption[]; exams: AccessOption[]; batches: AccessOption[] };
+/** `categories` (exams only): the exam's category and, for a section, its parent. */
+export type AccessOption = { id: number; title: string; price: string; detail: string; categories?: number[] };
+export type AccessCategoryOption = { id: number; name: string; parent: number | null };
+export type AccessOptions = { courses: AccessOption[]; exams: AccessOption[]; batches: AccessOption[]; exam_categories: AccessCategoryOption[] };
 
 export type AssignResult = { user: number; user_name: string; kind: "course" | "exam"; item: number; title: string; added: boolean };
 export type AssignAccessResult = { added: number; already_had: number; results: AssignResult[] };

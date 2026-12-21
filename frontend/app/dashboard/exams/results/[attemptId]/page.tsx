@@ -7,6 +7,8 @@ import { AnswerReview } from "@/components/exams/results/answer-review";
 import { RankingTable } from "@/components/exams/results/ranking-table";
 import { ResultSummaryCards } from "@/components/exams/results/result-summary";
 import { TopicBreakdown } from "@/components/exams/results/topic-breakdown";
+import { SheetPages } from "@/components/exams/written/sheet-pages";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/feedback";
 import { serverGetOrNull } from "@/lib/api/server";
@@ -53,8 +55,35 @@ export default async function AttemptResultPage({ params }: Props) {
           <ResultSummaryCards summary={result.summary} />
           {result.topics.length > 0 && <TopicBreakdown topics={result.topics} />}
           {result.ranking && <RankingTable ranking={result.ranking} />}
+          {result.review_feedback && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Reviewer&apos;s comments</CardTitle>
+              </CardHeader>
+              <CardBody>
+                <p className="whitespace-pre-line text-sm">{result.review_feedback}</p>
+              </CardBody>
+            </Card>
+          )}
           {result.review.length > 0 && <AnswerReview items={result.review} showAnswers={exam.show_answers} showExplanations={exam.show_explanations} />}
         </>
+      )}
+
+      {result.answer_sheet && result.answer_sheet.render_status === "ready" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Your answer sheet</CardTitle>
+            <p className="text-sm text-muted">
+              {result.answer_sheet.page_count} page{result.answer_sheet.page_count === 1 ? "" : "s"}, as the reviewer sees them.
+            </p>
+          </CardHeader>
+          <CardBody>
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-teal-700">Show pages</summary>
+              <SheetPages sheet={result.answer_sheet} pagesUrl={`/api/v1/attempts/${attempt.id}/answer-sheet/pages/`} className="mt-3" />
+            </details>
+          </CardBody>
+        </Card>
       )}
     </div>
   );

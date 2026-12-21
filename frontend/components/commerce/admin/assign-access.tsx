@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Alert, Badge, Skeleton } from "@/components/ui/feedback";
-import { Checkbox, Input } from "@/components/ui/input";
+import { Checkbox, Input, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useApiResource, useDebounced } from "@/hooks/use-api-resource";
 import { api } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import { formatPrice } from "@/lib/catalog";
-import type { AccessOption, AccessOptions, AccessPerson, AssignAccessResult } from "@/types/access";
+import type { AccessCategoryOption, AccessOption, AccessOptions, AccessPerson, AssignAccessResult } from "@/types/access";
 
 const MAX_PEOPLE = 100;
 
@@ -166,8 +166,9 @@ export function AssignAccess({ initialPerson }: { initialPerson?: AccessPerson |
         <ItemPicker
           title="3. Exams"
           empty="No published exams yet."
-          hint="Any published exam, including exams that normally come with a course."
+          hint="Any published exam, including exams that normally come with a course. Pick a category to tick all of its exams at once."
           items={options.data?.exams}
+          groups={options.data?.exam_categories}
           error={options.error}
           selected={exams}
           onChange={(s) => {
@@ -207,11 +208,14 @@ function ItemPicker({
   error,
   selected,
   onChange,
+  groups,
 }: {
   title: string;
   hint?: string;
   empty: string;
   items: AccessOption[] | undefined;
+  /** Categories whose items can be ticked together (matched against each item's `categories`). */
+  groups?: AccessCategoryOption[];
   error: string | null;
   selected: Set<number>;
   onChange: (next: Set<number>) => void;
@@ -228,6 +232,19 @@ function ItemPicker({
     onChange(next);
   };
   const id = title.replace(/\W+/g, "-").toLowerCase();
+  const [group, setGroup] = useState("");
+  const inGroup = (gid: number) => (items ?? []).filter((i) => i.categories?.includes(gid));
+  const usableGroups = (groups ?? []).filter((g) => inGroup(g.id).length > 0);
+  const addGroup = (gid: number, on: boolean) => {
+    const next = new Set(selected);
+    for (const i of inGroup(gid)) {
+      if (on) next.add(i.id);
+      else next.delete(i.id);
+    }
+    onChange(next);
+  };
+  const groupItems = group ? inGroup(Number(group)) : [];
+  const groupAllOn = groupItems.length > 0 && groupItems.every((i) => selected.has(i.id));
 
   return (
     <Card>
@@ -249,6 +266,24 @@ function ItemPicker({
           <p className="text-sm text-muted">{empty}</p>
         ) : (
           <>
+            {usableGroups.length > 0 && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <label htmlFor={`${id}-group`} className="sr-only">
+                  Category
+                </label>
+                <Select id={`${id}-group`} value={group} onChange={(e) => setGroup(e.target.value)} className="sm:flex-1">
+                  <option value="">Choose a category…</option>
+                  {usableGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({inGroup(g.id).length})
+                    </option>
+                  ))}
+                </Select>
+                <Button variant="outline" disabled={!group} onClick={() => addGroup(Number(group), !groupAllOn)}>
+                  {groupAllOn ? `Untick ${groupItems.length}` : group ? `Tick all ${groupItems.length}` : "Tick all"}
+                </Button>
+              </div>
+            )}
             {items.length > 6 && (
               <>
                 <label htmlFor={`${id}-filter`} className="sr-only">

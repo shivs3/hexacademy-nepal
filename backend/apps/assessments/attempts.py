@@ -13,6 +13,10 @@ submit, a retry after a network error and the expiry task can never grade
 twice.
 
 Deadlines are `min(start + duration, exam closes_at)`, computed once at start.
+A written exam adds `upload_minutes` to that, so learners can scan and upload
+their answer sheet after the writing time (see answer_sheets.py); it ends
+without marks and is graded when its reviewer completes the marking
+(reviews.py).
 Saves arriving up to ANSWER_GRACE_SECONDS after the deadline are still
 accepted, to absorb requests that left the browser in time but arrived late;
 after that the attempt is finalised with whatever was saved.
@@ -32,7 +36,7 @@ from apps.audit import services as audit
 from apps.learning.services import active_enrollment
 from common.exceptions import ConflictError, DomainError
 
-from .models import AttemptAnswer, AttemptQuestion, Exam, ExamAccess, ExamAttempt, Question
+from .models import AnswerSheet, AttemptAnswer, AttemptQuestion, Exam, ExamAccess, ExamAttempt, Question
 from .services import media_or_none
 
 _rng = random.SystemRandom()
@@ -138,6 +142,8 @@ def _create_attempt(user, exam: Exam, now) -> ExamAttempt:
     deadline = now + timedelta(minutes=exam.duration_minutes)
     if exam.closes_at and exam.closes_at < deadline:
         deadline = exam.closes_at
+    if exam.format == Exam.Format.WRITTEN:
+        deadline += timedelta(minutes=exam.upload_minutes)
     links = _draw(exam)
     attempt = ExamAttempt.objects.create(
         exam=exam,
@@ -208,7 +214,16 @@ def expire_if_overdue(attempt: ExamAttempt | None) -> ExamAttempt | None:
     return attempt
 
 
+def writing_ends_at(attempt: ExamAttempt):
+    """End of the writing time (the deadline less the upload window, for written exams)."""
+    if attempt.exam.format == Exam.Format.WRITTEN:
+        return attempt.deadline - timedelta(minutes=attempt.exam.upload_minutes)
+    return attempt.deadline
+
+
 def validate_selection(aq: AttemptQuestion, selected: list[int]) -> list[int]:
+    if aq.kind == Question.Kind.WRITTEN:
+        raise DomainError("Written answers are uploaded as a PDF answer sheet.", code="written_question")
     valid = {o["id"] for o in aq.content["options"]}
     chosen = sorted(set(selected))
     if any(s not in valid for s in chosen):
@@ -280,7 +295,13 @@ def grade_question(aq: AttemptQuestion, selected: list[int] | None) -> tuple[boo
 
 
 def submit(user, attempt_id: int, *, request=None) -> ExamAttempt:
-    attempt = ExamAttempt.objects.get(pk=attempt_id, user=user)
+    attempt = ExamAttempt.objects.select_related("exam").get(pk=attempt_id, user=user)
+    if attempt.is_open and attempt.exam.format == Exam.Format.WRITTEN:
+        sheet = AnswerSheet.objects.filter(attempt=attempt).first()
+        if sheet is not None and sheet.render_status == AnswerSheet.RenderStatus.FAILED and not is_overdue(attempt):
+            raise ConflictError(
+                "Your answer sheet could not be read. Upload the PDF again before submitting.", code="sheet_failed"
+            )
     status = ExamAttempt.Status.EXPIRED if is_overdue(attempt) else ExamAttempt.Status.SUBMITTED
     result = finalize(attempt_id, status)
     audit.record("assessments.attempt_submitted", actor=user, target=result, request=request, status=result.status)
@@ -289,11 +310,23 @@ def submit(user, attempt_id: int, *, request=None) -> ExamAttempt:
 
 @transaction.atomic
 def finalize(attempt_id: int, status: str) -> ExamAttempt:
-    """End and grade an attempt exactly once."""
+    """End and grade an attempt exactly once.
+
+    A written attempt with an answer sheet ends ungraded and waits for review;
+    one without a sheet is graded as unanswered."""
     attempt = _locked(attempt_id)
     if not attempt.is_open:
         return attempt
     now = timezone.now()
+    if attempt.exam.format == Exam.Format.WRITTEN and AnswerSheet.objects.filter(attempt=attempt).exists():
+        from .reviews import open_review
+
+        attempt.status = status
+        attempt.ended_at = min(now, attempt.deadline) if status == ExamAttempt.Status.EXPIRED else now
+        attempt.unanswered_count = attempt.questions.count()
+        attempt.save()
+        open_review(attempt)
+        return attempt
     answers = {a.attempt_question_id: a for a in AttemptAnswer.objects.filter(attempt_question__attempt=attempt)}
     score = Decimal("0")
     correct = incorrect = unanswered = 0
@@ -315,14 +348,17 @@ def finalize(attempt_id: int, status: str) -> ExamAttempt:
     attempt.graded_at = now
     attempt.score = score
     attempt.correct_count, attempt.incorrect_count, attempt.unanswered_count = correct, incorrect, unanswered
-    pass_marks = attempt.exam.pass_marks
-    attempt.passed = None if pass_marks is None else score >= pass_marks
+    attempt.passed = passed_for(attempt.exam, score)
     attempt.save()
     if attempt.passed:
         from apps.certificates.services import check_after_commit
 
         check_after_commit(attempt.user_id, attempt.exam.course_id)
     return attempt
+
+
+def passed_for(exam: Exam, score: Decimal) -> bool | None:
+    return None if exam.pass_marks is None else score >= exam.pass_marks
 
 
 def expire_overdue_for(user) -> None:

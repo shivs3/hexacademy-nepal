@@ -10,6 +10,7 @@ starts, so later edits to the bank or the exam never change an attempt that is
 under way or already graded.
 """
 
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
@@ -20,7 +21,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.catalog.models import Course
+from apps.catalog.models import Course, private_storage
 from apps.cms.models import MediaAsset
 from common.models import TimeStampedModel
 
@@ -46,6 +47,7 @@ class Subject(TimeStampedModel):
             ("manage_question_bank", "Can manage every subject, topic and question, including answer keys"),
             ("manage_exams", "Can manage every exam and see every result"),
             ("author_course_assessments", "Can write questions and exams for the courses they teach"),
+            ("review_written_answers", "Can mark the written answer sheets assigned to them"),
         ]
 
     def __str__(self):
@@ -74,6 +76,8 @@ class Question(TimeStampedModel):
         SINGLE = "single", "Single choice"
         MULTIPLE = "multiple", "Multiple select"
         TRUE_FALSE = "true_false", "True or false"
+        # Answered on paper and uploaded as a PDF; marked by a reviewer. No options.
+        WRITTEN = "written", "Written answer"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -195,6 +199,10 @@ class Exam(TimeStampedModel):
         AFTER_CLOSE = "after_close", "When the exam window closes"
         MANUAL = "manual", "When staff publish the results"
 
+    class Format(models.TextChoices):
+        MCQ = "mcq", "Multiple choice (marked automatically)"
+        WRITTEN = "written", "Written answers (PDF upload, marked by a reviewer)"
+
     title = models.CharField(max_length=200)
     slug = models.SlugField(max_length=220, unique=True)
     instructions = models.TextField(blank=True)
@@ -202,6 +210,9 @@ class Exam(TimeStampedModel):
     # course is open to every signed-in learner.
     course = models.ForeignKey(Course, null=True, blank=True, on_delete=models.PROTECT, related_name="exams")
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.PRACTICE)
+    # A written exam holds only written questions: learners answer on paper and
+    # upload one PDF, which an assigned reviewer marks.
+    format = models.CharField(max_length=20, choices=Format.choices, default=Format.MCQ)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
     category = models.ForeignKey(ExamCategory, null=True, blank=True, on_delete=models.SET_NULL, related_name="exams")
     summary = models.CharField(max_length=300, blank=True)  # plain text for the exam card
@@ -209,6 +220,8 @@ class Exam(TimeStampedModel):
     duration_minutes = models.PositiveIntegerField(validators=[MinValueValidator(1), MaxValueValidator(600)])
     opens_at = models.DateTimeField(null=True, blank=True)
     closes_at = models.DateTimeField(null=True, blank=True)
+    # Written exams only: extra minutes after the writing time to scan and upload the answer sheet.
+    upload_minutes = models.PositiveIntegerField(default=15, validators=[MaxValueValidator(120)])
 
     # Number of questions drawn for each attempt; null uses every question.
     question_count = models.PositiveIntegerField(null=True, blank=True)
@@ -338,8 +351,9 @@ class ExamQuestion(models.Model):
 class ExamAttempt(TimeStampedModel):
     """State machine: in_progress -> submitted (learner) | expired (deadline).
 
-    Both end states are graded in the same transaction that ends the attempt,
-    so `graded_at` is set exactly when the status is no longer in_progress.
+    A multiple-choice attempt is graded in the same transaction that ends it.
+    A written attempt with an answer sheet ends ungraded (`graded_at` null)
+    until its reviewer completes the marking; see reviews.py.
     """
 
     class Status(models.TextChoices):
@@ -376,8 +390,8 @@ class ExamAttempt(TimeStampedModel):
             ),
             models.CheckConstraint(
                 condition=(Q(status="in_progress") & Q(graded_at__isnull=True) & Q(ended_at__isnull=True))
-                | (~Q(status="in_progress") & Q(graded_at__isnull=False) & Q(ended_at__isnull=False)),
-                name="assessments_attempt_graded_when_ended",
+                | (~Q(status="in_progress") & Q(ended_at__isnull=False)),
+                name="assessments_attempt_graded_only_when_ended",
             ),
         ]
 
@@ -387,6 +401,14 @@ class ExamAttempt(TimeStampedModel):
     @property
     def is_open(self) -> bool:
         return self.status == self.Status.IN_PROGRESS
+
+    @property
+    def is_graded(self) -> bool:
+        return self.graded_at is not None
+
+    @property
+    def awaiting_review(self) -> bool:
+        return not self.is_open and self.graded_at is None
 
 
 class AttemptQuestion(models.Model):
@@ -422,6 +444,92 @@ class AttemptAnswer(models.Model):
     selected = models.JSONField(default=list)  # sorted option ids; empty means cleared
     flagged = models.BooleanField(default=False)
     saved_at = models.DateTimeField()
-    # Filled in by grading only.
+    # Filled in by grading only (automatic for choices, by the reviewer for written answers).
     is_correct = models.BooleanField(null=True, blank=True)
     awarded_marks = models.DecimalField(**MARKS, null=True, blank=True)
+    feedback = models.TextField(blank=True)  # reviewer's comment on a written answer
+
+
+def answer_sheet_upload_to(instance: "AnswerSheet", filename: str) -> str:
+    return f"answer-sheets/{instance.attempt.exam_id}/{uuid.uuid4().hex}.pdf"
+
+
+def answer_page_upload_to(instance: "AnswerSheetPage", filename: str) -> str:
+    return f"answer-pages/{instance.sheet_id}/{uuid.uuid4().hex}.webp"
+
+
+class AnswerSheet(TimeStampedModel):
+    """The PDF a learner uploads for a written attempt (private storage).
+
+    The worker renders it into compressed page images (`AnswerSheetPage`),
+    which is what reviewers and the learner view. The original is kept for
+    staff to download if a page image is unclear."""
+
+    class RenderStatus(models.TextChoices):
+        PENDING = "pending", "Being prepared"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Could not be prepared"
+
+    attempt = models.OneToOneField(ExamAttempt, on_delete=models.CASCADE, related_name="answer_sheet")
+    file = models.FileField(upload_to=answer_sheet_upload_to, storage=private_storage, max_length=255)
+    original_name = models.CharField(max_length=160)
+    size_bytes = models.PositiveBigIntegerField()
+    page_count = models.PositiveIntegerField(default=0)
+    optimized_bytes = models.PositiveBigIntegerField(default=0)  # total size of the page images
+    render_status = models.CharField(max_length=20, choices=RenderStatus.choices, default=RenderStatus.PENDING)
+    render_error = models.CharField(max_length=300, blank=True)
+    uploaded_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"Answer sheet for attempt {self.attempt_id}"
+
+
+class AnswerSheetPage(models.Model):
+    sheet = models.ForeignKey(AnswerSheet, on_delete=models.CASCADE, related_name="pages")
+    number = models.PositiveIntegerField()
+    image = models.FileField(upload_to=answer_page_upload_to, storage=private_storage, max_length=255)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    size_bytes = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [models.UniqueConstraint(fields=["sheet", "number"], name="assessments_answerpage_unique_number")]
+
+
+class WrittenReview(TimeStampedModel):
+    """Marking of one written attempt. Created when the attempt ends with an
+    answer sheet; staff assign a reviewer; completing it grades the attempt."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for marks"
+        COMPLETED = "completed", "Marked"
+
+    attempt = models.OneToOneField(ExamAttempt, on_delete=models.CASCADE, related_name="review")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="written_reviews"
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    feedback = models.TextField(blank=True)  # overall comment shown to the learner with the result
+    completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["reviewer", "status"]), models.Index(fields=["status", "created_at"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(status="pending") & Q(completed_at__isnull=True))
+                | (Q(status="completed") & Q(completed_at__isnull=False)),
+                name="assessments_review_completed_at",
+            )
+        ]
+
+    def __str__(self):
+        return f"Review of attempt {self.attempt_id} ({self.status})"

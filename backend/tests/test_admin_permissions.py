@@ -80,7 +80,6 @@ def test_students_are_refused_everywhere(client_for):
         (roles.EXAM_COORDINATOR, "/api/v1/admin/commerce/"),
         (roles.INSTRUCTOR, "/api/v1/admin/commerce/"),
         (roles.INSTRUCTOR, "/api/v1/admin/cms/"),
-        (roles.TEACHING_ASSISTANT, "/api/v1/admin/assessments/"),
         (roles.TEACHING_ASSISTANT, "/api/v1/admin/commerce/"),
         (roles.TEACHING_ASSISTANT, "/api/v1/admin/cms/"),
         (roles.SUPPORT_STAFF, "/api/v1/admin/assessments/"),
@@ -93,3 +92,15 @@ def test_roles_are_kept_out_of_other_domains(client_for, role, prefix):
     statuses = _statuses(client_for(role), prefix)
     assert statuses
     assert _leaks(statuses, {403, 405}) == {}
+
+
+def test_teaching_assistants_only_reach_the_answer_sheets_assigned_to_them(client_for):
+    """Assistants mark written answers, so the review queue opens (empty, as nothing
+    is assigned) while the bank, exams and results stay closed."""
+    statuses = _statuses(client_for(roles.TEACHING_ASSISTANT), "/api/v1/admin/assessments/")
+    reviews = {k: v for k, v in statuses.items() if k[1].startswith("/api/v1/admin/assessments/reviews/")}
+    others = {k: v for k, v in statuses.items() if k not in reviews}
+    assert reviews and others
+    assert _leaks(others, {403, 405}) == {}
+    # Nothing is assigned, so every sheet is "not found"; the list is empty and assign needs input.
+    assert _leaks(reviews, {200, 400, 404, 405}) == {}

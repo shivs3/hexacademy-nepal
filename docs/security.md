@@ -130,3 +130,13 @@
 ## Reporting a vulnerability
 
 Email security@hexacademynepal.com (to be set up before launch).
+
+## Written exams (2026-12-21)
+
+- **Private files.** Uploaded PDFs and their page images are kept in private storage and served only through endpoints that check the caller. Learners see only their own sheet. Reviewers see only the sheets assigned to them. Staff who can edit an exam see all of its sheets. Other rows answer 404.
+- **Validation.** Before storing, the server checks the size (25 MB), the `%PDF-` header and, by opening it with pdfium, the page count (60). Rendering runs in the Celery worker with pdfium, with fixed width and height caps. A PDF that cannot be rendered is marked failed with a safe message; the original file is kept.
+- **The server owns the time.** The attempt deadline is set by the server at start and already includes `upload_minutes`. Uploads lock the attempt row, so an upload racing a submit or expiry is handled one at a time, and late uploads get 409.
+- **Marks are server-checked.** Each mark must be between 0 and that question's marks. The server adds up the total; the browser never sends one. Completing a review locks the attempt, so it cannot be graded twice. Drafts are never shown to the learner.
+- **Roles.** `assessments.review_written_answers` (Instructor, Teaching Assistant, Exam Coordinator) lets a user mark assigned sheets. It does not let them edit exams or see answer keys of other exams. Assigning reviewers and moving exams between categories need edit rights on every exam involved.
+- **Audit.** Uploads, re-renders, assignments, completions (with the total only, not the answers), reopenings and bulk category moves are audited.
+- **Known limit.** Reopening a marked attempt does not withdraw a certificate it has already earned. Staff revoke it separately if needed.

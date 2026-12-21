@@ -68,3 +68,8 @@ export function canOpenCertificates(user: Pick<CurrentUser, "permissions" | "is_
 export function canHandleAccessRequests(user: Pick<CurrentUser, "permissions" | "is_superuser"> | null): boolean {
   return hasAnyPerm(user, ["learning.manage_enrollments", "commerce.manage_orders"]);
 }
+
+/** Marking written answer sheets: assigned reviewers, exam managers and course authors (their exams' sheets). */
+export function canOpenReviews(user: Pick<CurrentUser, "permissions" | "is_superuser"> | null): boolean {
+  return hasAnyPerm(user, ["assessments.review_written_answers", "assessments.manage_exams", "assessments.author_course_assessments"]);
+}

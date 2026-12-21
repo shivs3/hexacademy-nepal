@@ -7,10 +7,17 @@ import type { AccessOptions, AssignAccessResult } from "@/types/access";
 const options: AccessOptions = {
   courses: [{ id: 1, title: "Python basics", price: "5000.00", detail: "Published" }],
   exams: [
-    { id: 7, title: "NRB mock", price: "0.00", detail: "Practice test · NRB officer" },
-    { id: 8, title: "Loksewa mock", price: "300.00", detail: "Formal assessment" },
+    { id: 7, title: "NRB mock", price: "0.00", detail: "Practice test · NRB officer", categories: [3, 2] },
+    { id: 8, title: "Loksewa mock", price: "300.00", detail: "Formal assessment", categories: [4] },
+    { id: 9, title: "NRB paper II", price: "0.00", detail: "Practice test", categories: [2] },
   ],
   batches: [],
+  exam_categories: [
+    { id: 2, name: "NRB", parent: null },
+    { id: 3, name: "NRB › Paper I", parent: 2 },
+    { id: 4, name: "Loksewa", parent: null },
+    { id: 5, name: "Empty", parent: null },
+  ],
 };
 const people = [{ id: 42, full_name: "Sunita Gurung", email: "sunita@example.com" }];
 
@@ -71,6 +78,21 @@ describe("AssignAccess", () => {
     expect(await screen.findByText(/Done: 1 item added, 1 already held/)).toBeInTheDocument();
     expect(screen.getByText("Added: NRB mock")).toBeInTheDocument();
     expect(screen.getByText("Already had: Python basics")).toBeInTheDocument();
+  });
+
+  it("ticks every exam of a category, sections included", async () => {
+    render(<AssignAccess initialPerson={people[0]} />);
+    await screen.findByText("NRB paper II");
+    const select = screen.getByLabelText("Category");
+    // A category without exams is not offered.
+    expect(within(select).queryByText(/Empty/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(select, "2");
+    await userEvent.click(screen.getByRole("button", { name: "Tick all 2" }));
+    expect(screen.getByLabelText(/NRB mock/)).toBeChecked();
+    expect(screen.getByLabelText(/NRB paper II/)).toBeChecked();
+    expect(screen.getByLabelText(/Loksewa mock/)).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Untick 2" }));
+    expect(screen.getByLabelText(/NRB mock/)).not.toBeChecked();
   });
 
   it("starts with the person it was opened for", async () => {

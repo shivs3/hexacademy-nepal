@@ -2,7 +2,9 @@
 
 import type { MediaRef } from "./cms";
 
-export type QuestionKind = "single" | "multiple" | "true_false";
+export type QuestionKind = "single" | "multiple" | "true_false" | "written";
+/** mcq: marked automatically. written: learners upload a PDF of their answers and staff mark it. */
+export type ExamFormat = "mcq" | "written";
 export type QuestionStatus = "draft" | "active" | "retired";
 export type Difficulty = "easy" | "medium" | "hard";
 export type ExamKind = "practice" | "formal";
@@ -81,6 +83,8 @@ export type AttemptSummary = {
   score: string | null;
   passed: boolean | null;
   results_released: boolean;
+  /** A written attempt that has ended and is waiting for a reviewer. */
+  awaiting_review: boolean;
 };
 
 export type LearnerExam = {
@@ -88,6 +92,9 @@ export type LearnerExam = {
   slug: string;
   title: string;
   kind: ExamKind;
+  format: ExamFormat;
+  /** Written exams: minutes after the writing time to scan and upload. */
+  upload_minutes: number;
   course: CourseRef | null;
   duration_minutes: number;
   opens_at: string | null;
@@ -128,22 +135,42 @@ export type AttemptQuestion = { id: number; position: number; content: SnapshotC
 
 export type SavedAnswer = { question: number; selected: number[]; flagged: boolean; saved_at: string };
 
+export type AnswerSheetPage = { number: number; width: number; height: number };
+
+export type AnswerSheet = {
+  original_name: string;
+  size_bytes: number;
+  optimized_bytes: number;
+  page_count: number;
+  render_status: "pending" | "ready" | "failed";
+  render_error: string;
+  uploaded_at: string;
+  /** Filled once the pages are ready. */
+  pages: AnswerSheetPage[];
+};
+
 export type Attempt = {
   id: number;
-  exam: { id: number; slug: string; title: string; allow_revisit: boolean; negative_marking: boolean };
+  exam: { id: number; slug: string; title: string; allow_revisit: boolean; negative_marking: boolean; format: ExamFormat; upload_minutes: number };
   number: number;
   status: AttemptStatus;
   started_at: string;
+  /** Last moment to submit; for written exams this includes the upload window. */
   deadline: string;
+  /** Written exams: when the writing time ends and the upload window starts. */
+  writing_ends_at: string | null;
   ended_at: string | null;
   /** Server clock when the payload was built; the countdown is corrected by it. */
   server_time: string;
   furthest_position: number;
   max_score: string;
   results_released: boolean;
+  awaiting_review: boolean;
   /** Empty once the attempt has ended. */
   questions: AttemptQuestion[];
   answers: SavedAnswer[];
+  /** Written exams only. */
+  answer_sheet: AnswerSheet | null;
 };
 
 export type ResultSummary = {
@@ -182,6 +209,8 @@ export type ReviewItem = {
   /** Null when the exam does not show answers. */
   correct_options: number[] | null;
   explanation: string;
+  /** The reviewer's comment on a written answer. */
+  feedback: string;
 };
 
 export type RankRow = { rank: number; name: string; is_you: boolean; score: string; max_score: string; time_spent_seconds: number | null };
@@ -190,9 +219,12 @@ export type Ranking = { participants: number; top: RankRow[]; you: RankRow | nul
 
 export type AttemptResult = {
   attempt: AttemptSummary;
-  exam: { id: number; slug: string; title: string; kind: ExamKind; show_answers: boolean; show_explanations: boolean };
+  exam: { id: number; slug: string; title: string; kind: ExamKind; format: ExamFormat; show_answers: boolean; show_explanations: boolean };
   released: boolean;
   release_note: string;
+  /** The reviewer's overall comment (written exams, after release). */
+  review_feedback: string;
+  answer_sheet: AnswerSheet | null;
   summary: ResultSummary | null;
   topics: TopicRow[];
   review: ReviewItem[];
@@ -280,6 +312,7 @@ export type AdminExamSummary = {
   course: number | null;
   course_title: string;
   kind: ExamKind;
+  format: ExamFormat;
   status: ExamStatus;
   duration_minutes: number;
   opens_at: string | null;
@@ -302,6 +335,7 @@ export type AdminExamSummary = {
 export type AdminExam = AdminExamSummary & {
   instructions: string;
   summary: string;
+  upload_minutes: number;
   question_count: number | null;
   shuffle_questions: boolean;
   shuffle_options: boolean;
@@ -351,6 +385,7 @@ export type ExamAnalytics = {
   learners: number;
   in_progress: number;
   expired: number;
+  awaiting_review: number;
   average_score: string | null;
   highest_score: string | null;
   lowest_score: string | null;
@@ -358,3 +393,40 @@ export type ExamAnalytics = {
   distribution: { range: string; count: number }[];
   questions: { question_id: number; seen: number; correct: number; incorrect: number; unanswered: number; correct_rate: string }[];
 };
+
+// --- Marking written answers ------------------------------------------------
+
+export type ReviewState = "unassigned" | "assigned" | "completed";
+
+export type ReviewPerson = { id: number; full_name: string; email: string };
+
+export type ReviewSummary = {
+  id: number;
+  state: ReviewState;
+  attempt: { id: number; number: number; status: AttemptStatus; ended_at: string | null; score: string | null; max_score: string; passed: boolean | null };
+  exam: { id: number; title: string; slug: string };
+  /** Email is empty for reviewers who only mark. */
+  learner: ReviewPerson;
+  reviewer: ReviewPerson | null;
+  assigned_at: string | null;
+  completed_at: string | null;
+  sheet: { page_count: number; render_status: AnswerSheet["render_status"]; size_bytes: number; optimized_bytes: number } | null;
+  abilities: { assign: boolean; mark: boolean; reopen: boolean };
+  created_at: string;
+};
+
+export type ReviewQuestion = {
+  id: number;
+  position: number;
+  topic: string;
+  content: SnapshotContent;
+  marks: string;
+  /** The question's explanation, shown to reviewers as the marking guide. */
+  marking_guide: string;
+  awarded_marks: string | null;
+  feedback: string;
+};
+
+export type ReviewDetail = ReviewSummary & { feedback: string; questions: ReviewQuestion[]; answer_sheet: AnswerSheet | null };
+
+export type ReviewerOption = { id: number; full_name: string; email: string; pending: number };

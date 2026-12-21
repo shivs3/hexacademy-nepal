@@ -392,3 +392,37 @@ The last page and the reader preferences are stored in `localStorage` per browse
 - Frontend: a shared `components/ui/pagination.tsx` (numbered links with gaps, `aria-current`, filters kept in the URL). My courses: 12 per page. Exams: 12 per page; attempt history pages separately (`apage`, 10 per page, chart on page 1). A page past the end shows an empty state with a link back.
 
 **Trade-off.** Each filter change is a full page request, which keeps the lists server-rendered and shareable by URL.
+
+## ADR-066: Written exams are answered on paper and uploaded as one PDF
+
+**Context.** The owner wants subjective exams: learners see the questions, write their answers, upload them as a PDF, and an instructor marks them.
+
+**Decision.**
+- `Exam.format` is `mcq` or `written`. A written exam holds only `written` questions. The same exam settings apply: window, attempts, release rules, price and access.
+- The attempt has the writing time (`duration_minutes`) plus an upload window (`upload_minutes`, default 15). The server enforces both. The learner can replace the PDF until the deadline.
+- The original is kept privately. The worker converts it into 1600 px WebP page images (pdfium, the same code as lesson PDFs), which are usually much smaller and open quickly on phones. Reviewers mark from those images and can still download the original.
+- When the attempt ends with a sheet, it is finalised ungraded and a `WrittenReview` opens. With no sheet, the attempt scores 0 like an empty MCQ attempt.
+
+**Trade-off.** One PDF per attempt, not one per question: it matches how learners scan paper. The reviewer enters marks per question while reading the pages.
+
+## ADR-067: Staff assign reviewers, one sheet or many at a time
+
+**Decision.**
+- Anyone with `review_written_answers` or `manage_exams` can be assigned. Staff who can edit the exam assign and reassign reviewers in bulk (up to 500 at once, all or nothing).
+- Reviewers get an in-app notice linking to their queue, and see only their own sheets.
+- Marks are saved as a draft, then "Finish marking" grades the attempt and notifies the learner. Exam editors can reopen a marked attempt to correct it.
+- Completing and reopening lock the attempt row.
+
+**Known limit.** Reopening does not revoke a certificate already issued from that result (staff revoke it separately).
+
+## ADR-068: Exams are moved into categories in bulk
+
+**Decision.**
+- `POST exams/bulk-category/` moves up to 500 exams into one category (or out of all), all or nothing, and needs edit rights on each exam.
+- The exams list has row checkboxes and "Move to category". Each category row has "Add exams", which picks exams from any category.
+- When granting exam access, staff can tick every exam in a category at once.
+- An exam still belongs to at most one category.
+
+## ADR-069: The format filter is called `answer_format`
+
+DRF treats `?format=` as a renderer choice, so `?format=written` answered 404. The exams list and question bank filter on `answer_format` instead.

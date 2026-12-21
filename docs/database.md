@@ -206,3 +206,24 @@ See [deployment.md](deployment.md#backups). Use `pg_dump` custom format daily, k
 ## Exam category sections (2026-11-22)
 
 `assessments_examcategory.parent_id` → `assessments_examcategory.id`, nullable, `ON DELETE PROTECT`, related name `children` (migration `assessments 0005_exam_category_sections`). One level deep, enforced in the admin serializer (the database allows deeper rows, but the API never creates them). `PROTECT` stops a category with sections being deleted.
+
+## Written exams (2026-12-21)
+
+Migrations `assessments 0006_written_exams` and `notifications 0003_written_exams`.
+
+```
+ExamAttempt ──1:1── AnswerSheet ──< AnswerSheetPage      CASCADE
+ExamAttempt ──1:1── WrittenReview >── User (reviewer)     reviewer, assigned_by, completed_by SET_NULL
+```
+
+| Table | Key columns and rules |
+| --- | --- |
+| `assessments_exam` | New `format` mcq/written (default mcq) and `upload_minutes` (default 15, ≤ 120): time after the writing time to scan and upload |
+| `assessments_question` | New kind `written` (no options). Only written questions go in written exams, and written questions never go in MCQ exams (service rule) |
+| `assessments_attemptanswer` | New `feedback` (plain text): the reviewer's comment on that answer. `awarded` holds the reviewer's marks |
+| `assessments_answersheet` | One per attempt. `file` (**private** storage key), `original_name`, `size_bytes`, `page_count`, `optimized_bytes`, `render_status` pending/ready/failed, `render_error`, `uploaded_at` |
+| `assessments_answersheetpage` | Unique `(sheet, number)`. `image` (private WebP, 1600 px wide), `width`, `height`, `size_bytes` |
+| `assessments_writtenreview` | One per attempt, created when a written attempt with a sheet ends. `status` pending/completed (indexed), `reviewer`, `assigned_by`, `assigned_at`, `feedback`, `completed_by`, `completed_at`. `CHECK assessments_review_completed_at`: completed ⇔ `completed_at` set. Indexes `(reviewer, status)`, `(status, created_at)` |
+| `notifications_notification` | Kinds `review_assigned` and `exam_marked` added |
+
+A written attempt is finalised with `score` null and gets its score, `passed` and `graded_at` only when the review is completed.

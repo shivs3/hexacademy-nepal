@@ -61,7 +61,7 @@ export function AttemptHistory({ items, chart = true }: { items: HistoryItem[]; 
                           {item.percent !== null && <span className="text-muted"> · {item.percent}%</span>}
                         </span>
                       ) : (
-                        <span className="text-muted">Result not released yet</span>
+                        <span className="text-muted">{item.awaiting_review ? "Being marked" : "Result not released yet"}</span>
                       ))}
                     {item.passed !== null && <Badge tone={item.passed ? "success" : "danger"}>{item.passed ? "Passed" : "Not passed"}</Badge>}
                   </span>

@@ -30,6 +30,10 @@ CONTENT_FIELDS = ("kind", "prompt", "explanation", "image_id")
 
 def validate_options(kind: str, options: list[dict]) -> list[dict]:
     """Return cleaned options or raise. Each option: {text, is_correct, image?}."""
+    if kind == Question.Kind.WRITTEN:
+        if options:
+            raise DomainError("A written question has no options.", code="invalid_options")
+        return []
     cleaned = []
     for i, option in enumerate(options):
         text = clean_rich_text(option.get("text") or "")
@@ -155,9 +159,22 @@ def delete_question(user, question: Question, *, request=None):
 
 # Fields that decide what an attempt contains or how it is scored: fixed once published.
 SCORING_FIELDS = (
-    "course", "kind", "question_count", "negative_marking", "pass_marks", "duration_minutes",
-    "shuffle_questions", "shuffle_options",
+    "course", "kind", "format", "question_count", "negative_marking", "pass_marks", "duration_minutes",
+    "shuffle_questions", "shuffle_options", "upload_minutes",
 )  # fmt: skip
+
+
+def wrong_format_questions(exam: Exam, questions) -> list[Question]:
+    """Questions that don't fit the exam's format (written vs. multiple choice)."""
+    written = exam.format == Exam.Format.WRITTEN
+    return [q for q in questions if (q.kind == Question.Kind.WRITTEN) != written]
+
+
+def _check_format(exam: Exam, questions):
+    if wrong_format_questions(exam, questions):
+        if exam.format == Exam.Format.WRITTEN:
+            raise DomainError("A written exam can only hold written questions.", code="wrong_question_kind")
+        raise DomainError("Written questions can only be used in a written exam.", code="wrong_question_kind")
 
 
 def with_pool_totals(exams):
@@ -213,6 +230,12 @@ def publish_problems(exam: Exam) -> list[str]:
         problems.append("When questions are drawn at random, every question must carry the same marks.")
     if exam.exam_questions.exclude(question__status=Question.Status.ACTIVE).exists():
         problems.append("Some questions are drafts or retired. Mark them ready or remove them.")
+    if wrong_format_questions(exam, [link.question for link in exam.exam_questions.select_related("question")]):
+        problems.append(
+            "A written exam can only hold written questions."
+            if exam.format == Exam.Format.WRITTEN
+            else "Written questions can only be used in a written exam."
+        )
     total = total_marks(exam)
     if exam.pass_marks is not None and exam.pass_marks > total:
         problems.append(f"The pass mark ({exam.pass_marks}) is higher than the total ({total}).")
@@ -247,6 +270,7 @@ def set_exam_questions(user, exam: Exam, items: list[dict], *, request=None) -> 
     ids = [item["question"].pk for item in items]
     if len(ids) != len(set(ids)):
         raise DomainError("A question is listed twice.", code="duplicate_question")
+    _check_format(exam, [item["question"] for item in items])
     exam.exam_questions.all().delete()
     ExamQuestion.objects.bulk_create(
         ExamQuestion(
@@ -275,6 +299,7 @@ def append_exam_questions(user, exam: Exam, questions: list[Question], *, reques
         raise DomainError(f"An exam can hold at most {MAX_EXAM_QUESTIONS} questions.", code="too_many_questions")
     if any(q.pk in existing for q in questions):
         raise DomainError("A question is listed twice.", code="duplicate_question")
+    _check_format(exam, questions)
     start = (exam.exam_questions.aggregate(last=Max("position"))["last"] or 0) + 1 if existing else 0
     ExamQuestion.objects.bulk_create(
         ExamQuestion(
@@ -331,3 +356,40 @@ def delete_exam(user, exam: Exam, *, request=None):
 
 def media_or_none(asset):
     return media_payload(asset) if asset else None
+
+
+# --- Categories in bulk --------------------------------------------------------------
+
+MAX_BULK_EXAMS = 500
+
+
+@transaction.atomic
+def move_exams_to_category(actor, exam_ids: list[int], category_id: int | None, *, request=None) -> int:
+    """Put many exams in one category (or take them out with None). All or
+    nothing: one exam the actor cannot edit stops the whole change."""
+    from . import policies
+    from .models import ExamCategory
+
+    ids = sorted(set(exam_ids))
+    if not ids:
+        raise DomainError("Choose at least one exam.", code="no_exams")
+    if len(ids) > MAX_BULK_EXAMS:
+        raise DomainError(f"Move at most {MAX_BULK_EXAMS} exams at a time.", code="too_many")
+    category = None
+    if category_id is not None:
+        category = ExamCategory.objects.filter(pk=category_id).first()
+        if category is None:
+            raise DomainError("That category was not found.", code="not_found", status_code=404)
+    exams = list(policies.visible_exams(actor).select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk"))
+    if len(exams) != len(ids):
+        raise DomainError("Some exams were not found.", code="not_found", status_code=404)
+    for exam in exams:
+        if not policies.can_edit_exam(actor, exam):
+            raise DomainError(f"You cannot change “{exam.title}”.", code="forbidden", status_code=403)
+    changed = [e for e in exams if e.category_id != (category.pk if category else None)]
+    for exam in changed:
+        exam.category = category
+        exam.save(update_fields=["category", "updated_at"])
+        audit.record("assessments.exam_category_changed", actor=actor, target=exam, request=request,
+                     category=category.pk if category else None)  # fmt: skip
+    return len(changed)

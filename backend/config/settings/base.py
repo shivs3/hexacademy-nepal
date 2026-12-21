@@ -213,6 +213,7 @@ REST_FRAMEWORK = {
         "email_verify": "10/hour",
         "email_admin": "30/hour",
         "exam_answer": "240/min",
+        "exam_upload": "30/hour",
         "newsletter": "10/hour",
         "payment": "30/min",
         "access_request": "10/hour",

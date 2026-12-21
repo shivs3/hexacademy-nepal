@@ -6,10 +6,13 @@ answer keys only appear in the result review after release.
 """
 
 from django.db.models import Case, IntegerField, Prefetch, Q, Value, When
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import generics, serializers, status
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
@@ -17,8 +20,8 @@ from rest_framework.views import APIView
 from apps.learning.models import Enrollment
 from common.params import choice_param, search_param
 
-from . import attempts, results, services
-from .models import OFFERED_ON_ITS_OWN, AttemptQuestion, Exam, ExamAccess, ExamAttempt
+from . import answer_sheets, attempts, results, services
+from .models import OFFERED_ON_ITS_OWN, AnswerSheet, AnswerSheetPage, AttemptQuestion, Exam, ExamAccess, ExamAttempt
 from .serializers import (
     AdvanceInputSerializer,
     AnswerInputSerializer,
@@ -29,6 +32,7 @@ from .serializers import (
     HistoryItemSerializer,
     LearnerExamDetailSerializer,
     LearnerExamSerializer,
+    sheet_of,
 )
 
 
@@ -189,6 +193,52 @@ class SubmitView(APIView):
         return Response(AttemptSummarySerializer(attempt).data)
 
 
+class AnswerSheetUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+
+
+class AnswerSheetView(APIView):
+    """The learner's PDF of written answers for one attempt. PUT replaces it
+    (until the deadline); GET shows its processing status and pages."""
+
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    parser_classes = [MultiPartParser]
+
+    def get_throttles(self):
+        self.throttle_scope = "exam_upload" if self.request.method == "PUT" else "exam_answer"
+        return super().get_throttles()
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, pk):
+        attempt = _own_attempt(request, pk)
+        return Response(answer_sheets.payload(sheet_of(attempt)))
+
+    @extend_schema(request={"multipart/form-data": AnswerSheetUploadSerializer}, responses=AttemptSerializer)
+    def put(self, request, pk):
+        get_object_or_404(ExamAttempt, pk=pk, user=request.user)
+        data = AnswerSheetUploadSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            answer_sheets.upload(request.user, int(pk), data.validated_data["file"], request=request)
+        except ExamAttempt.DoesNotExist:
+            raise Http404 from None
+        attempt = get_object_or_404(ExamAttempt.objects.select_related("exam"), pk=pk, user=request.user)
+        return Response(AttemptSerializer(attempt, context={"request": request}).data)
+
+
+class AnswerSheetPageView(APIView):
+    """One optimised page image of the learner's own answer sheet."""
+
+    @extend_schema(responses={(200, "image/webp"): bytes})
+    def get(self, request, pk, number):
+        attempt = get_object_or_404(ExamAttempt, pk=pk, user=request.user)
+        sheet = get_object_or_404(AnswerSheet, attempt=attempt, render_status=AnswerSheet.RenderStatus.READY)
+        try:
+            return answer_sheets.page_response(sheet, int(number))
+        except AnswerSheetPage.DoesNotExist:
+            raise Http404 from None
+
+
 class AttemptResultView(APIView):
     @extend_schema(responses=AttemptResultSerializer)
     def get(self, request, pk):
@@ -202,11 +252,20 @@ class AttemptResultView(APIView):
                 "slug": exam.slug,
                 "title": exam.title,
                 "kind": exam.kind,
+                "format": exam.format,
                 "show_answers": exam.show_answers,
                 "show_explanations": exam.show_explanations,
             },  # fmt: skip
             "released": released,
-            "release_note": "" if released else results.release_note(exam),
+            "release_note": ""
+            if released
+            else (
+                "Your answers are being marked. The result appears here when the reviewer finishes."
+                if attempt.awaiting_review
+                else results.release_note(exam)
+            ),
+            "review_feedback": "",
+            "answer_sheet": answer_sheets.payload(sheet_of(attempt)) if exam.format == Exam.Format.WRITTEN else None,
             "summary": None,
             "topics": [],
             "review": [],
@@ -216,6 +275,8 @@ class AttemptResultView(APIView):
             payload["summary"] = results.summary(attempt)
             payload["topics"] = results.topic_breakdown(attempt)
             payload["review"] = results.review(attempt)
+            review = getattr(attempt, "review", None)  # None when there is no review row
+            payload["review_feedback"] = review.feedback if review else ""
             if exam.ranking_enabled:
                 payload["ranking"] = results.ranking(exam, request.user)
         return Response(AttemptResultSerializer(payload).data)

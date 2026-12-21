@@ -3,6 +3,7 @@ import type {
   Availability,
   AttemptStatus,
   Difficulty,
+  ExamFormat,
   ExamKind,
   ExamOffer,
   ExamStatus,
@@ -17,6 +18,12 @@ export const KIND_LABEL: Record<QuestionKind, string> = {
   single: "Single choice",
   multiple: "Multiple select",
   true_false: "True / false",
+  written: "Written answer",
+};
+
+export const EXAM_FORMAT_LABEL: Record<ExamFormat, string> = {
+  mcq: "Multiple choice",
+  written: "Written (PDF upload)",
 };
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };

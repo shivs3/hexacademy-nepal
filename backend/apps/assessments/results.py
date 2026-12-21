@@ -40,7 +40,8 @@ def release_note(exam: Exam) -> str:
 
 
 def attempt_released(attempt: ExamAttempt) -> bool:
-    return not attempt.is_open and results_released(attempt.exam)
+    """Ended, graded (written attempts wait for their reviewer) and released by the exam's rule."""
+    return not attempt.is_open and attempt.is_graded and results_released(attempt.exam)
 
 
 def percent(part, whole) -> Decimal:
@@ -121,6 +122,7 @@ def review(attempt: ExamAttempt) -> list[dict]:
                 "marks": aq.marks,
                 "correct_options": aq.answer_key if exam.show_answers else None,
                 "explanation": aq.explanation if exam.show_explanations else "",
+                "feedback": answer.feedback if answer else "",
             }
         )
     return items
@@ -134,7 +136,7 @@ def _initials(name: str) -> str:
 def best_attempts(exam: Exam):
     """Each learner's best graded attempt: highest score, then fastest, then earliest."""
     return (
-        ExamAttempt.objects.filter(exam=exam)
+        ExamAttempt.objects.filter(exam=exam, graded_at__isnull=False)
         .exclude(status=ExamAttempt.Status.IN_PROGRESS)
         .select_related("user")
         .order_by("user_id", "-score", "ended_at", "started_at")
@@ -167,7 +169,14 @@ def ranking(exam: Exam, viewer) -> dict:
 
 def exam_analytics(exam: Exam) -> dict:
     """Staff view: attempt counts, score spread and per-question difficulty."""
-    ended = ExamAttempt.objects.filter(exam=exam).exclude(status=ExamAttempt.Status.IN_PROGRESS)
+    ended = ExamAttempt.objects.filter(exam=exam, graded_at__isnull=False).exclude(
+        status=ExamAttempt.Status.IN_PROGRESS
+    )
+    awaiting_review = (
+        ExamAttempt.objects.filter(exam=exam, graded_at__isnull=True)
+        .exclude(status=ExamAttempt.Status.IN_PROGRESS)
+        .count()
+    )
     agg = ended.aggregate(
         attempts=Count("pk"),
         learners=Count("user", distinct=True),
@@ -198,6 +207,7 @@ def exam_analytics(exam: Exam) -> dict:
         "attempts": agg["attempts"],
         "learners": agg["learners"],
         "in_progress": in_progress,
+        "awaiting_review": awaiting_review,
         "expired": agg["expired"],
         "average_score": average.quantize(Decimal("0.01")) if average is not None else None,
         "highest_score": agg["highest"],

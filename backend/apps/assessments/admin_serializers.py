@@ -219,6 +219,11 @@ class QuestionSerializer(QuestionListSerializer):
             raise serializers.ValidationError(f"Use at most {MAX_TAGS} tags.")
         return tags
 
+    def validate_upload_minutes(self, value):
+        if not 1 <= value <= 120:
+            raise serializers.ValidationError("Choose between 1 and 120 minutes.")
+        return value
+
     def validate_course(self, value):
         user = self.context["request"].user
         current = self.instance.course_id if self.instance else None
@@ -306,7 +311,7 @@ class AdminExamListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Exam
         fields = [
-            "id", "title", "slug", "course", "course_title", "kind", "status", "duration_minutes", "opens_at",
+            "id", "title", "slug", "course", "course_title", "kind", "format", "status", "duration_minutes", "opens_at",
             "closes_at", "question_total", "attempt_total", "result_release", "results_published_at", "updated_at",
             "price", "sale_price", "sale_ends_at", "sold_separately", "category", "category_name",
         ]  # fmt: skip
@@ -331,7 +336,8 @@ class AdminExamSerializer(AdminExamListSerializer):
     class Meta(AdminExamListSerializer.Meta):
         fields = [
             *AdminExamListSerializer.Meta.fields,
-            "summary", "instructions", "question_count", "shuffle_questions", "shuffle_options", "negative_marking",
+            "summary", "instructions", "upload_minutes", "question_count", "shuffle_questions", "shuffle_options",
+            "negative_marking",
             "pass_marks", "max_attempts", "allow_revisit", "show_answers", "show_explanations", "ranking_enabled",
             "published_at", "total_marks", "drawn_questions", "abilities", "publish_problems", "results_released",
             "created_at",
@@ -495,6 +501,7 @@ class ExamAnalyticsSerializer(serializers.Serializer):
     learners = serializers.IntegerField()
     in_progress = serializers.IntegerField()
     expired = serializers.IntegerField()
+    awaiting_review = serializers.IntegerField()
     average_score = serializers.DecimalField(max_digits=9, decimal_places=2, allow_null=True)
     highest_score = serializers.DecimalField(max_digits=9, decimal_places=2, allow_null=True)
     lowest_score = serializers.DecimalField(max_digits=9, decimal_places=2, allow_null=True)

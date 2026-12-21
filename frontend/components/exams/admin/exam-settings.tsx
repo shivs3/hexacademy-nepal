@@ -14,9 +14,9 @@ import { useApiResource } from "@/hooks/use-api-resource";
 import { useSaveShortcut, useUnsavedWarning } from "@/hooks/use-unsaved-warning";
 import { api } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
-import { categoryTree, EXAM_KIND_LABEL, RELEASE_LABEL } from "@/lib/assessments";
+import { categoryTree, EXAM_FORMAT_LABEL, EXAM_KIND_LABEL, RELEASE_LABEL } from "@/lib/assessments";
 import { toLocalInput } from "@/lib/utils";
-import type { AdminExam, AdminExamCategory, CourseOption, ExamKind, ResultRelease } from "@/types/assessments";
+import type { AdminExam, AdminExamCategory, CourseOption, ExamFormat, ExamKind, ResultRelease } from "@/types/assessments";
 
 type Draft = {
   title: string;
@@ -30,6 +30,8 @@ type Draft = {
   sale_price: string; // "" = no offer
   sale_ends_at: string;
   kind: ExamKind;
+  format: ExamFormat;
+  upload_minutes: string;
   duration_minutes: string;
   opens_at: string; // datetime-local in the browser's zone
   closes_at: string;
@@ -47,7 +49,7 @@ type Draft = {
 };
 
 /** Mirrors services.SCORING_FIELDS: these freeze once the exam leaves draft. */
-const SCORING_FIELDS = new Set(["course", "kind", "question_count", "negative_marking", "pass_marks", "duration_minutes", "shuffle_questions", "shuffle_options"]);
+const SCORING_FIELDS = new Set(["course", "kind", "format", "upload_minutes", "question_count", "negative_marking", "pass_marks", "duration_minutes", "shuffle_questions", "shuffle_options"]);
 
 const local = (iso: string | null) => (iso ? toLocalInput(new Date(iso)) : "");
 const isoOrNull = (value: string) => {
@@ -75,6 +77,8 @@ function toDraft(e: AdminExam): Draft {
     sale_price: e.sale_price ?? "",
     sale_ends_at: local(e.sale_ends_at),
     kind: e.kind,
+    format: e.format,
+    upload_minutes: String(e.upload_minutes),
     duration_minutes: String(e.duration_minutes),
     opens_at: local(e.opens_at),
     closes_at: local(e.closes_at),
@@ -111,6 +115,8 @@ function payload(d: Draft): Record<string, unknown> {
     sale_price: hasOffer(d) ? moneyOrRaw(d.sale_price) : null,
     sale_ends_at: hasOffer(d) ? isoOrNull(d.sale_ends_at) : null,
     kind: d.kind,
+    format: d.format,
+    upload_minutes: intOrNull(d.upload_minutes),
     duration_minutes: intOrNull(d.duration_minutes),
     opens_at: isoOrNull(d.opens_at),
     closes_at: isoOrNull(d.closes_at),
@@ -178,6 +184,7 @@ export function ExamSettings({ exam, manager, onSaved }: { exam: AdminExam; mana
   }, [dirty, saving, canEdit, exam.id, diff, onSaved, toast]);
   useSaveShortcut(save, canEdit);
 
+  const written = draft.format === "written";
   const randomDraw = draft.question_count !== "" && Number(draft.question_count) < exam.question_total;
 
   return (
@@ -320,9 +327,34 @@ export function ExamSettings({ exam, manager, onSaved }: { exam: AdminExam; mana
                 ))}
               </Select>
             </Field>
-            <Field label="Duration (minutes)" htmlFor="exam-duration" required error={errors.duration_minutes}>
-              <Input id="exam-duration" inputMode="numeric" value={draft.duration_minutes} disabled={locked("duration_minutes")} onChange={(e) => update({ duration_minutes: e.target.value })} />
+            <Field
+              label="Answer format"
+              htmlFor="exam-format"
+              error={errors.format}
+              hint={
+                written
+                  ? "Learners write on paper and upload one PDF; reviewers mark it. Only written-answer questions can be added."
+                  : "Learners pick options and the system marks them. Only multiple-choice and true/false questions can be added."
+              }
+            >
+              <Select id="exam-format" value={draft.format} disabled={locked("format")} onChange={(e) => update({ format: e.target.value as ExamFormat })}>
+                {Object.entries(EXAM_FORMAT_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
             </Field>
+            <div className={written ? "grid gap-4 sm:grid-cols-2" : ""}>
+              <Field label={written ? "Writing time (minutes)" : "Duration (minutes)"} htmlFor="exam-duration" required error={errors.duration_minutes}>
+                <Input id="exam-duration" inputMode="numeric" value={draft.duration_minutes} disabled={locked("duration_minutes")} onChange={(e) => update({ duration_minutes: e.target.value })} />
+              </Field>
+              {written && (
+                <Field label="Upload time (minutes)" htmlFor="exam-upload" required error={errors.upload_minutes} hint="Extra time after writing to scan and upload the PDF (1–120).">
+                  <Input id="exam-upload" inputMode="numeric" value={draft.upload_minutes} disabled={locked("upload_minutes")} onChange={(e) => update({ upload_minutes: e.target.value })} />
+                </Field>
+              )}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Opens" htmlFor="exam-opens" error={errors.opens_at} hint="Empty: open as soon as it is published.">
                 <Input id="exam-opens" type="datetime-local" value={draft.opens_at} disabled={!canEdit} onChange={(e) => update({ opens_at: e.target.value })} />
@@ -353,10 +385,10 @@ export function ExamSettings({ exam, manager, onSaved }: { exam: AdminExam; mana
             <Field label="Pass mark" htmlFor="exam-pass" error={errors.pass_marks} hint={`Out of ${exam.total_marks}. Empty: no pass or fail.`}>
               <Input id="exam-pass" inputMode="decimal" value={draft.pass_marks} disabled={locked("pass_marks")} onChange={(e) => update({ pass_marks: e.target.value })} />
             </Field>
-            <Toggle id="exam-negative" label="Negative marking" hint="Wrong answers deduct each question's negative marks. Unanswered questions score zero." checked={draft.negative_marking} disabled={locked("negative_marking")} onChange={(v) => update({ negative_marking: v })} />
+            {!written && <Toggle id="exam-negative" label="Negative marking" hint="Wrong answers deduct each question's negative marks. Unanswered questions score zero." checked={draft.negative_marking} disabled={locked("negative_marking")} onChange={(v) => update({ negative_marking: v })} />}
             <Toggle id="exam-shuffle-q" label="Shuffle question order" checked={draft.shuffle_questions} disabled={locked("shuffle_questions")} onChange={(v) => update({ shuffle_questions: v })} />
-            <Toggle id="exam-shuffle-o" label="Shuffle options" hint="Each learner sees options in a different order." checked={draft.shuffle_options} disabled={locked("shuffle_options")} onChange={(v) => update({ shuffle_options: v })} />
-            <Toggle id="exam-revisit" label="Allow going back to earlier questions" hint="When off, learners answer in order and cannot return." checked={draft.allow_revisit} disabled={!canEdit} onChange={(v) => update({ allow_revisit: v })} />
+            {!written && <Toggle id="exam-shuffle-o" label="Shuffle options" hint="Each learner sees options in a different order." checked={draft.shuffle_options} disabled={locked("shuffle_options")} onChange={(v) => update({ shuffle_options: v })} />}
+            {!written && <Toggle id="exam-revisit" label="Allow going back to earlier questions" hint="When off, learners answer in order and cannot return." checked={draft.allow_revisit} disabled={!canEdit} onChange={(v) => update({ allow_revisit: v })} />}
           </CardBody>
         </Card>
 
@@ -375,8 +407,8 @@ export function ExamSettings({ exam, manager, onSaved }: { exam: AdminExam; mana
               </Select>
             </Field>
             <div className="flex flex-col gap-3">
-              <Toggle id="exam-answers" label="Show correct answers in the review" checked={draft.show_answers} disabled={!canEdit} onChange={(v) => update({ show_answers: v })} />
-              <Toggle id="exam-explanations" label="Show explanations" checked={draft.show_explanations} disabled={!canEdit} onChange={(v) => update({ show_explanations: v })} />
+              {!written && <Toggle id="exam-answers" label="Show correct answers in the review" checked={draft.show_answers} disabled={!canEdit} onChange={(v) => update({ show_answers: v })} />}
+              <Toggle id="exam-explanations" label={written ? "Show model answers" : "Show explanations"} hint={written ? "Each question's explanation (also the reviewers' marking guide) is shown with the marked result." : undefined} checked={draft.show_explanations} disabled={!canEdit} onChange={(v) => update({ show_explanations: v })} />
               <Toggle
                 id="exam-ranking"
                 label="Show a ranking"

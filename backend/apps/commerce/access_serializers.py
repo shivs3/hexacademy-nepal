@@ -229,7 +229,20 @@ class AccessOptionSerializer(serializers.Serializer):
     detail = serializers.CharField(allow_blank=True)
 
 
+class AccessExamOptionSerializer(AccessOptionSerializer):
+    categories = serializers.ListField(
+        child=serializers.IntegerField(), help_text="The exam's category and, for a section, its parent category."
+    )
+
+
+class AccessCategoryOptionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    parent = serializers.IntegerField(allow_null=True)
+
+
 class AccessOptionsSerializer(serializers.Serializer):
     courses = AccessOptionSerializer(many=True)
-    exams = AccessOptionSerializer(many=True)
+    exams = AccessExamOptionSerializer(many=True)
+    exam_categories = AccessCategoryOptionSerializer(many=True)
     batches = AccessOptionSerializer(many=True)

@@ -17,6 +17,8 @@ class Notification(models.Model):
         SUBMISSION_GRADED = "submission_graded", "Assignment graded"
         SUBMISSION_RETURNED = "submission_returned", "Assignment returned for revision"
         CERTIFICATE_ISSUED = "certificate_issued", "Certificate issued"
+        REVIEW_ASSIGNED = "review_assigned", "Answer sheets to mark"
+        EXAM_MARKED = "exam_marked", "Written exam marked"
         GENERAL = "general", "General"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")

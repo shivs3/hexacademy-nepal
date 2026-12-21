@@ -32,7 +32,16 @@ export default async function ExamDetailPage({ params }: Props) {
   ]);
   if (!exam) notFound();
 
-  const rules = [
+  const written = exam.format === "written";
+  const rules = written
+    ? [
+        `${exam.duration_minutes} minutes of writing time from the moment you start, then ${exam.upload_minutes} minutes to scan and upload. The timer keeps running if you close the page.`,
+        `${exam.question_total} question${exam.question_total === 1 ? "" : "s"}, ${formatMarks(exam.total_marks)} marks in total${exam.pass_marks ? `; ${formatMarks(exam.pass_marks)} to pass` : ""}.`,
+        "Write your answers on paper and number each one. Scan every page into a single PDF (at most 25 MB) and upload it.",
+        "You can replace the PDF until time is up. If no PDF is uploaded the attempt scores zero.",
+        "A reviewer marks your answers; your result appears once marking is finished and results are released.",
+      ]
+    : [
     `${exam.duration_minutes} minutes from the moment you start. The timer keeps running if you close the page.`,
     `${exam.question_total} question${exam.question_total === 1 ? "" : "s"}, ${formatMarks(exam.total_marks)} marks in total${exam.pass_marks ? `; ${formatMarks(exam.pass_marks)} to pass` : ""}.`,
     exam.negative_marking ? "Wrong answers lose marks. Unanswered questions score zero." : "Wrong answers do not lose marks.",
@@ -53,6 +62,7 @@ export default async function ExamDetailPage({ params }: Props) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={exam.kind === "formal" ? "navy" : "mint"}>{EXAM_KIND_LABEL[exam.kind]}</Badge>
+            {written && <Badge>Written</Badge>}
             <Badge>{AVAILABILITY_TEXT[exam.availability]}</Badge>
           </div>
         }
@@ -88,6 +98,7 @@ export default async function ExamDetailPage({ params }: Props) {
                     </span>
                     <span className="flex items-center gap-2 text-sm">
                       <Badge tone={ATTEMPT_STATUS[a.status].tone}>{ATTEMPT_STATUS[a.status].label}</Badge>
+                      {a.awaiting_review && <Badge tone="warning">Being marked</Badge>}
                       {a.score !== null && (
                         <span className="tabular-nums">
                           {formatMarks(a.score)} / {formatMarks(a.max_score)}

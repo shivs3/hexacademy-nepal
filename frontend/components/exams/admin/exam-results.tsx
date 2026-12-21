@@ -1,13 +1,14 @@
 "use client";
 
 import { Download, Users } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { LoadError, Pager, SearchBox, TableSkeleton, th, theadClass } from "@/components/cms/admin/list-parts";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge, EmptyState, Skeleton } from "@/components/ui/feedback";
+import { Alert, Badge, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { Select } from "@/components/ui/input";
 import { useApiResource, useDebounced } from "@/hooks/use-api-resource";
 import { ATTEMPT_STATUS, formatDuration, formatMarks } from "@/lib/assessments";
@@ -27,14 +28,26 @@ export function ExamResults({ exam }: { exam: AdminExam }) {
       {!a && !analytics.error && <Skeleton className="h-28" />}
       {a && (
         <>
+          {exam.format === "written" && (
+            <Alert tone={a.awaiting_review > 0 ? "warning" : "info"}>
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                {a.awaiting_review > 0
+                  ? `${a.awaiting_review} answer sheet${a.awaiting_review === 1 ? " is" : "s are"} waiting to be marked. Scores below count marked sheets only.`
+                  : "Every submitted answer sheet has been marked."}
+                <Link href={`/admin/assessments/reviews?exam=${exam.id}&state=${a.awaiting_review > 0 ? "pending" : "all"}`} className="font-medium text-teal-700 hover:underline">
+                  Open marking
+                </Link>
+              </span>
+            </Alert>
+          )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Finished attempts" value={String(a.attempts)} detail={`${a.learners} learner${a.learners === 1 ? "" : "s"} · ${a.in_progress} in progress`} />
+            <Stat label="Finished attempts" value={String(a.attempts)} detail={`${a.learners} learner${a.learners === 1 ? "" : "s"} · ${a.in_progress} in progress${a.awaiting_review ? ` · ${a.awaiting_review} being marked` : ""}`} />
             <Stat label="Average score" value={a.average_score ? formatMarks(a.average_score) : "—"} detail={`out of ${formatMarks(exam.total_marks)}`} />
             <Stat label="Highest / lowest" value={a.highest_score ? `${formatMarks(a.highest_score)} / ${formatMarks(a.lowest_score)}` : "—"} />
             <Stat label="Pass rate" value={a.pass_rate ? `${a.pass_rate}%` : "—"} detail={exam.pass_marks ? `pass mark ${formatMarks(exam.pass_marks)}` : "no pass mark set"} />
           </div>
           {a.attempts > 0 && (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className={exam.format === "written" ? "grid gap-6" : "grid gap-6 lg:grid-cols-2"}>
               <Card>
                 <CardHeader>
                   <CardTitle>Score distribution</CardTitle>
@@ -54,6 +67,7 @@ export function ExamResults({ exam }: { exam: AdminExam }) {
                   </div>
                 </CardBody>
               </Card>
+              {exam.format !== "written" && (
               <Card>
                 <CardHeader>
                   <CardTitle>Questions</CardTitle>
@@ -97,6 +111,7 @@ export function ExamResults({ exam }: { exam: AdminExam }) {
                   </div>
                 </CardBody>
               </Card>
+              )}
             </div>
           )}
         </>
@@ -124,6 +139,7 @@ function AttemptsTable({ exam }: { exam: AdminExam }) {
   const [page, setPage] = useState(1);
   const q = useDebounced(search);
   const { data, error, reload } = useApiResource<Paginated<AdminAttempt>>(`/admin/assessments/exams/${exam.id}/attempts/`, { search: q, status, page });
+  const written = exam.format === "written";
 
   return (
     <Card className="overflow-hidden">
@@ -177,7 +193,7 @@ function AttemptsTable({ exam }: { exam: AdminExam }) {
                   <th scope="col" className={th}>Learner</th>
                   <th scope="col" className={th}>Status</th>
                   <th scope="col" className={`${th} text-right`}>Score</th>
-                  <th scope="col" className={`${th} text-right`}>Right / wrong / blank</th>
+                  {!written && <th scope="col" className={`${th} text-right`}>Right / wrong / blank</th>}
                   <th scope="col" className={`${th} text-right`}>Time</th>
                   <th scope="col" className={th}>Started</th>
                 </tr>
@@ -200,11 +216,17 @@ function AttemptsTable({ exam }: { exam: AdminExam }) {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {attempt.score === null ? "—" : `${formatMarks(attempt.score)} / ${formatMarks(attempt.max_score)}`}
+                      {attempt.score === null
+                        ? written && attempt.status !== "in_progress"
+                          ? "Being marked"
+                          : "—"
+                        : `${formatMarks(attempt.score)} / ${formatMarks(attempt.max_score)}`}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {attempt.status === "in_progress" ? "—" : `${attempt.correct_count} / ${attempt.incorrect_count} / ${attempt.unanswered_count}`}
-                    </td>
+                    {!written && (
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {attempt.status === "in_progress" ? "—" : `${attempt.correct_count} / ${attempt.incorrect_count} / ${attempt.unanswered_count}`}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-right tabular-nums">{formatDuration(attempt.time_spent_seconds)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{formatDateTime(attempt.started_at)}</td>
                   </tr>

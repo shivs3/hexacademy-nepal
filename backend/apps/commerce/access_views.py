@@ -36,7 +36,7 @@ from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from apps.assessments import access as exam_access
-from apps.assessments.models import OFFERED_ON_ITS_OWN, Exam, ExamAccess
+from apps.assessments.models import OFFERED_ON_ITS_OWN, Exam, ExamAccess, ExamCategory
 from apps.catalog.models import Course
 from apps.cms import sanitize
 from apps.learning import services as enrollments
@@ -243,7 +243,8 @@ class AdminAccessOptionsView(APIView):
     @extend_schema(responses=AccessOptionsSerializer)
     def get(self, request):
         courses = Course.objects.exclude(status=Course.Status.DRAFT).order_by("title")
-        exams = Exam.objects.filter(status=Exam.Status.PUBLISHED).select_related("course").order_by("title")
+        exams = Exam.objects.filter(status=Exam.Status.PUBLISHED).select_related("course", "category").order_by("title")
+        categories = ExamCategory.objects.select_related("parent").order_by("parent__position", "position", "name")
         batches = Batch.objects.filter(status=Batch.Status.ACTIVE).select_related("course").order_by("name")
         payload = {
             "courses": [
@@ -256,9 +257,11 @@ class AdminAccessOptionsView(APIView):
                     "title": e.title,
                     "price": e.current_price(),
                     "detail": f"{e.get_kind_display()} · {e.course.title}" if e.course_id else e.get_kind_display(),
+                    "categories": [c for c in (e.category_id, e.category.parent_id if e.category else None) if c],
                 }
                 for e in exams
             ],
+            "exam_categories": [{"id": c.pk, "name": c.path, "parent": c.parent_id} for c in categories],
             "batches": [{"id": b.pk, "title": b.name, "price": 0, "detail": b.course.title} for b in batches],
         }
         return Response(AccessOptionsSerializer(payload).data)

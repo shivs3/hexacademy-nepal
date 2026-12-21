@@ -19,7 +19,10 @@ export function AnswerReview({ items, showAnswers, showExplanations }: Props) {
       <CardBody>
         <ol className="flex flex-col gap-8">
           {items.map((item, n) => {
-            const verdict = item.is_correct === null ? { label: "Not answered", tone: "neutral" as const } : item.is_correct ? { label: "Correct", tone: "success" as const } : { label: "Incorrect", tone: "danger" as const };
+            const written = item.content.kind === "written";
+            const verdict = written
+              ? { label: "Marked", tone: "neutral" as const }
+              : item.is_correct === null ? { label: "Not answered", tone: "neutral" as const } : item.is_correct ? { label: "Correct", tone: "success" as const } : { label: "Incorrect", tone: "danger" as const };
             return (
               <li key={item.id} className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -28,14 +31,14 @@ export function AnswerReview({ items, showAnswers, showExplanations }: Props) {
                     {item.topic && <span className="font-normal normal-case"> · {item.topic}</span>}
                   </h3>
                   <span className="flex items-center gap-2 text-sm">
-                    <Badge tone={verdict.tone}>{verdict.label}</Badge>
+                    {!written && <Badge tone={verdict.tone}>{verdict.label}</Badge>}
                     <span className="tabular-nums">
                       {formatMarks(item.awarded_marks)} / {formatMarks(item.marks)}
                     </span>
                   </span>
                 </div>
                 <RichText html={item.content.prompt} />
-                <ul className="flex flex-col gap-2">
+                {!written && <ul className="flex flex-col gap-2">
                   {item.content.options.map((option, i) => {
                     const chosen = item.selected.includes(option.id);
                     const correct = item.correct_options?.includes(option.id) ?? false;
@@ -59,10 +62,16 @@ export function AnswerReview({ items, showAnswers, showExplanations }: Props) {
                       </li>
                     );
                   })}
-                </ul>
+                </ul>}
+                {item.feedback && (
+                  <div className="rounded-lg border border-teal/30 bg-teal-50 p-4 text-sm">
+                    <p className="mb-1 font-medium text-navy">Reviewer&apos;s comment</p>
+                    <p className="whitespace-pre-line">{item.feedback}</p>
+                  </div>
+                )}
                 {showExplanations && item.explanation && (
                   <div className="rounded-lg bg-page p-4 text-sm">
-                    <p className="mb-1 font-medium text-navy">Explanation</p>
+                    <p className="mb-1 font-medium text-navy">{written ? "Model answer" : "Explanation"}</p>
                     <RichText html={item.explanation} className="prose-sm" />
                   </div>
                 )}

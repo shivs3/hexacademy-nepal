@@ -610,3 +610,12 @@ Update this file at the end of every milestone. Only record what was actually ex
 - My courses (`/dashboard/courses`): search, progress filter, sort, 12 per page with numbered pages. Exams (`/dashboard/exams`): search, show (mine / all), when (open / upcoming / closed), type, 12 per page; attempt history paged separately (10 per page). Previously only the first API page was shown.
 - Backend: `MyEnrollmentsView` and `ExamListView` take the new parameters (ADR-065, api.md); validation helpers in `common/params.py`. Dashboard home asks for `scope=mine`.
 - Tests: `apps/learning/tests/test_enrollment_filters.py`, `apps/assessments/tests/test_exam_list_filters.py`, `components/ui/pagination.test.tsx` (7). Backend 558 passed; frontend 182 passed; tsc, eslint, ruff, OpenAPI validation, migration check and production build clean.
+
+## Written exams, reviewers and bulk categories (2026-12-21)
+
+- **Written exams** (ADR-066). Admin > Exams > New exam has an "Answer format" choice (Multiple choice / Written), and written exams have an upload window. Learners see the questions, write on paper and upload one PDF (`components/exams/written/`). The worker renders the PDF into optimised WebP pages, and learners can check their pages before time is up.
+- **Marking** (ADR-067). Admin > Assessments > Reviews (`/admin/assessments/reviews`) lists answer sheets with search and state/reviewer/exam filters. Staff tick sheets and assign a reviewer. The marking page shows the pages (paging and zoom) beside per-question marks, comments and the marking guide. Reviewers can save a draft, finish marking or reopen. Exam results show "Being marked" and link to the queue. Learners are notified when their exam is marked.
+- **Bulk categories** (ADR-068). The exams list has category and format filters, row checkboxes and "Move to category". Each category row has "Add exams", and the exam count links to the filtered list. The access grant picker can tick a whole category.
+- Backend: `answer_sheets.py`, `reviews.py`, `review_serializers.py`, `review_views.py`, `services.move_exams_to_category`, role permission `review_written_answers`, migrations `assessments 0006`, `notifications 0003`.
+- Tests: `tests/test_written_exams.py` and others; `written.test.tsx` (9), `reviews-queue.test.tsx` (2), `assign-access.test.tsx` (category tick). Backend 572 passed; frontend 194 passed. tsc, eslint, ruff, OpenAPI validation, migration check and production build are clean.
+- Not done: reopening a marked attempt does not revoke a certificate already issued from it.

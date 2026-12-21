@@ -136,8 +136,8 @@ export function ImportDialog({
     >
       <div className="flex flex-col gap-4">
         <p className="text-sm text-muted">
-          Columns: subject, topic, kind (single, multiple or true_false), difficulty, question, option_a–option_h, correct (letters such as B or A,C; true/false for true/false
-          questions), explanation, marks, negative_marks, tags (separated by ;) and status. Write maths as \( … \) or $$ … $$.
+          Columns: subject, topic, kind (single, multiple, true_false or written), difficulty, question, option_a–option_h, correct (letters such as B or A,C; true/false for true/false
+          questions; leave options and correct empty for written questions), explanation (the marking guide for written questions), marks, negative_marks, tags (separated by ;) and status. Write maths as \( … \) or $$ … $$.
           {forExam && " Leave status blank to mark questions ready; the exam uses each row’s marks and negative marks."}
         </p>
         <Button variant="outline" size="sm" className="self-start" onClick={downloadTemplate}>

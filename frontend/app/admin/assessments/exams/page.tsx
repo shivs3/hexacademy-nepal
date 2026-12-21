@@ -9,7 +9,8 @@ import { ExamsList } from "./exams-list";
 
 export const metadata: Metadata = { title: "Exams" };
 
-export default async function ExamsPage() {
+export default async function ExamsPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
+  const { category } = await searchParams;
   const user = await requireStaff();
   if (!canOpenExams(user)) redirect("/admin");
   const manager = hasPerm(user, "assessments.manage_exams");
@@ -23,7 +24,9 @@ export default async function ExamsPage() {
             : "Exams of the courses you teach."
         }
       />
-      <ExamsList manager={manager} canCreate={hasAnyPerm(user, ["assessments.manage_exams", "assessments.author_course_assessments"])} />
+      <ExamsList
+        initialCategory={category && /^(\d+|none)$/.test(category) ? category : ""}
+        manager={manager} canCreate={hasAnyPerm(user, ["assessments.manage_exams", "assessments.author_course_assessments"])} />
     </>
   );
 }

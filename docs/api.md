@@ -352,3 +352,38 @@ Later milestones add sections here as their endpoints land.
 ## What the user already holds (2026-11-30)
 
 - `GET /api/v1/me/access/` (signed in) → `{"courses": [slug…], "exams": [slug…]}`: courses with an active enrollment; non-draft exams with an active grant/purchase (`ExamAccess`) or in an enrolled course. Display only: starting an exam is still checked by `attempts.eligibility`, opening lessons by enrollment checks.
+
+## Written exams (2026-12-21)
+
+An exam with `format: "written"` holds only written questions. Learners write on paper and upload one PDF; an assigned reviewer marks it.
+
+Learner (signed in, own attempt only; other attempts answer 404):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/attempts/{id}/answer-sheet/` | The sheet or `null`: `{original_name, size_bytes, page_count, optimized_bytes, render_status pending/ready/failed, render_error, uploaded_at, pages: [{number, width, height}]}` |
+| PUT | `/attempts/{id}/answer-sheet/` | multipart `file`. One PDF, at most 25 MB (`ASSESSMENTS_ANSWER_SHEET_MAX_MB`) and 60 pages; replaces any earlier upload. Returns the attempt. 409 `attempt_closed` after the deadline (which already includes `upload_minutes`). Throttle `exam_upload` 30/hour |
+| GET | `/attempts/{id}/answer-sheet/pages/{n}/` | One optimised WebP page image, `Cache-Control: private` |
+
+The attempt payload gains `answer_sheet` and `writing_ends_at` (when writing time ends and only the upload window is left); `deadline` includes the upload window. `POST /attempts/{id}/submit/` answers 409 `sheet_failed` while the uploaded sheet could not be read and time remains. A written result has `score: null` and `awaiting_review: true` until marking is complete; per-question `awarded` marks and `feedback` follow the exam's release rules.
+
+Staff (`/api/v1/admin/assessments/`; rows outside the caller's scope are 404):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `reviews/` | Paginated. `?exam= ?state=pending\|unassigned\|assigned\|completed ?reviewer=<id>\|me\|none ?search=`. Rows have `learner`, `exam`, `attempt`, `sheet`, `state`, `reviewer`, `abilities {mark, assign, reopen}` |
+| GET | `reviews/{id}/` | Questions with prompt, marks, marking guide (explanation) and saved marks/comments |
+| PUT | `reviews/{id}/marks/` | `{marks: [{question, awarded, feedback}], feedback}`. Draft; the learner sees nothing. Each `awarded` 0 to the question's marks, 2 decimals |
+| POST | `reviews/{id}/complete/` | Same body. Needs a mark for every question (400 `marks_missing`); grades the attempt and notifies the learner. 409 if already completed |
+| POST | `reviews/{id}/reopen/` | Exam editors only. Ungrades the attempt so marks can be corrected |
+| POST | `reviews/{id}/render/` | Prepare the pages again after a failure |
+| GET | `reviews/{id}/pages/{n}/`, `reviews/{id}/original/` | Page image; the original PDF as an attachment |
+| POST | `reviews/assign/` | `{reviews: [ids…] (≤ 500), reviewer: id \| null}`. All or nothing; needs edit rights on every exam; completed sheets are refused. Returns `{updated}` and notifies the reviewer |
+| GET | `reviewer-options/` | `[{id, full_name, email, pending}]`: active users with `review_written_answers` or `manage_exams` |
+| POST | `exams/bulk-category/` | `{exams: [ids…] (≤ 500), category: id \| null}`. All or nothing; needs edit rights on every exam. Returns `{updated}` |
+
+Filters added at the same time:
+- `GET exams/?category=<id>|none&answer_format=mcq|written`.
+- Question bank `?answer_format=mcq|written` keeps the questions that fit that exam format.
+- The parameter is `answer_format`, not `format`, because DRF reserves `?format=` to pick a renderer (it answered 404).
+- `GET /admin/access/options/`: exam options gain `categories: [id…]` and the response gains `exam_categories: [{id, name, parent}]`, so staff can tick every exam in a category when granting access.

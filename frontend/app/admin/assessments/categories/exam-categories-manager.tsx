@@ -1,11 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CornerDownRight, Pencil, Plus, Tags, Trash2 } from "lucide-react";
+import { CornerDownRight, ListPlus, Pencil, Plus, Tags, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "@/lib/zod";
 
+import { AddExamsDialog } from "@/components/exams/admin/bulk-category";
 import { LoadError, TableSkeleton, th, theadClass } from "@/components/cms/admin/list-parts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,6 +33,7 @@ export function ExamCategoriesManager() {
   // "new" adds a top-level category; { parent } adds a section inside one.
   const [editing, setEditing] = useState<AdminExamCategory | "new" | { parent: number } | null>(null);
   const [deleting, setDeleting] = useState<AdminExamCategory | null>(null);
+  const [adding, setAdding] = useState<AdminExamCategory | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function remove() {
@@ -66,7 +69,7 @@ export function ExamCategoriesManager() {
       ) : data ? (
         <Card className="overflow-hidden">
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[28rem] text-left text-sm">
+            <table className="w-full min-w-[36rem] text-left text-sm">
               <thead className={theadClass}>
                 <tr>
                   <th scope="col" className={th}>Category</th>
@@ -92,9 +95,17 @@ export function ExamCategoriesManager() {
                       {c.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{c.description}</p>}
                     </td>
                     <td className="px-4 py-3 text-muted tabular-nums">{c.position}</td>
-                    <td className="px-4 py-3 text-muted tabular-nums">{c.exam_count}</td>
+                    <td className="px-4 py-3 tabular-nums">
+                      <Link href={`/admin/assessments/exams?category=${c.id}`} className="text-teal-700 hover:underline" aria-label={`${c.exam_count} exams in ${c.name}: open the list`}>
+                        {c.exam_count}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => setAdding(c)}>
+                          <ListPlus className="h-4 w-4" aria-hidden="true" />
+                          Add exams
+                        </Button>
                         {c.depth === 0 && (
                           <Button variant="ghost" size="sm" onClick={() => setEditing({ parent: c.id })}>
                             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -126,6 +137,16 @@ export function ExamCategoriesManager() {
           onSaved={(c, created) => {
             toast.success(created ? `Created “${c.name}”.` : "Category saved.");
             setEditing(null);
+            reload();
+          }}
+        />
+      )}
+      {adding && (
+        <AddExamsDialog
+          category={adding}
+          onClose={() => setAdding(null)}
+          onDone={() => {
+            setAdding(null);
             reload();
           }}
         />

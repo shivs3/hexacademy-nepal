@@ -198,6 +198,7 @@ export function ExamQuestions({ exam, onChanged }: { exam: AdminExam; onChanged:
       {picking && (
         <QuestionPicker
           exclude={rows.map((r) => r.question.id)}
+          format={exam.format}
           onClose={() => setPicking(false)}
           onAdd={(questions) => {
             setRows([...rows, ...questions.map((q) => ({ question: q, marks: q.default_marks, negative_marks: q.default_negative_marks }))]);

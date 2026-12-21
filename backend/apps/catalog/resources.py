@@ -183,7 +183,7 @@ def _set_failed(resource_id: int, message: str):
     )
 
 
-def _delete_names(storage, names):
+def delete_names(storage, names):
     for name in names:
         try:
             storage.delete(name)
@@ -219,7 +219,7 @@ def render_resource(resource_id: int) -> None:
                 futures.append(pool.submit(put, number, image))
         pages = [f.result() for f in futures]
     except BaseException as exc:
-        _delete_names(storage, [f.result().image.name for f in futures if f.done() and not f.exception()])
+        delete_names(storage, [f.result().image.name for f in futures if f.done() and not f.exception()])
         if isinstance(exc, PdfError):
             _set_failed(resource_id, str(exc))
             return
@@ -229,7 +229,7 @@ def render_resource(resource_id: int) -> None:
     with transaction.atomic():
         current = LessonResource.objects.select_for_update().filter(pk=resource_id).first()
         if current is None or current.file.name != source:  # deleted or replaced meanwhile
-            transaction.on_commit(lambda: _delete_names(storage, new_names))
+            transaction.on_commit(lambda: delete_names(storage, new_names))
             return
         old_names = list(current.pages.values_list("image", flat=True))
         current.pages.all().delete()
@@ -238,7 +238,7 @@ def render_resource(resource_id: int) -> None:
         current.render_error = ""
         current.page_count = len(pages)
         current.save(update_fields=["render_status", "render_error", "page_count", "updated_at"])
-        transaction.on_commit(lambda: _delete_names(storage, old_names))
+        transaction.on_commit(lambda: delete_names(storage, old_names))
 
 
 def mark_render_failed(resource_id: int) -> None:
@@ -265,7 +265,7 @@ def delete_resource(resource: LessonResource, *, actor, request=None):
     names += list(resource.pages.values_list("image", flat=True))
     resource.delete()
     if names:
-        transaction.on_commit(lambda: _delete_names(storage, names))
+        transaction.on_commit(lambda: delete_names(storage, names))
 
 
 def file_response(resource):
@@ -295,7 +295,7 @@ def file_response(resource):
     return response
 
 
-def _inline(file, content_type: str):
+def inline_response(file, content_type: str):
     """Serve a file for the page to display (never as a download prompt)."""
     if settings.USE_S3_STORAGE:
         # Short-lived signed URL (PRIVATE_URL_TTL_SECONDS); the bucket itself is private.
@@ -316,13 +316,13 @@ def _inline(file, content_type: str):
 
 
 def page_response(page: LessonResourcePage):
-    return _inline(page.image, "image/webp")
+    return inline_response(page.image, "image/webp")
 
 
 def view_response(resource: LessonResource):
     """An image or text lesson file, for display in the lesson page. PDFs are served as pages."""
     if resource.viewer == "image":
-        return _inline(resource.file, resource.mime_type)
+        return inline_response(resource.file, resource.mime_type)
     if resource.viewer == "text":
         with resource.file.open("rb") as fh:
             data = fh.read(MAX_TEXT_VIEW_BYTES + 1)

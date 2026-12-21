@@ -132,6 +132,7 @@ BANK_FILTERS = [
     OpenApiParameter("subject", int),
     OpenApiParameter("topic", int, description="Includes the topic's subtopics"),
     OpenApiParameter("kind", str, enum=Question.Kind.values),
+    OpenApiParameter("answer_format", str, enum=["mcq", "written"], description="Fit for this exam format"),
     OpenApiParameter("status", str, enum=Question.Status.values),
     OpenApiParameter("difficulty", str, enum=["easy", "medium", "hard"]),
     OpenApiParameter("course", str, description='Course id, or "shared" for the shared bank'),
@@ -290,6 +291,8 @@ def annotated_exams(qs):
     parameters=[
         OpenApiParameter("status", str, enum=Exam.Status.values),
         OpenApiParameter("course", int),
+        OpenApiParameter("category", str, description="A category id (its sections included), or 'none'"),
+        OpenApiParameter("answer_format", str, enum=Exam.Format.values),
         OpenApiParameter("search", str),
     ]
 )
@@ -313,6 +316,13 @@ class ExamViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(status=value)
             if (value := params.get("course")) and value.isdigit():
                 qs = qs.filter(course_id=value)
+            category = params.get("category")
+            if category == "none":
+                qs = qs.filter(category__isnull=True)
+            elif category and category.isdigit():
+                qs = qs.filter(Q(category_id=category) | Q(category__parent_id=category))
+            if (value := params.get("answer_format")) in Exam.Format.values:
+                qs = qs.filter(format=value)
             if value := (params.get("search") or "").strip():
                 qs = qs.filter(Q(title__icontains=value) | Q(slug__icontains=value))
         return qs

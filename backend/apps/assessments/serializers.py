@@ -7,8 +7,35 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from . import attempts, results, services
-from .models import AttemptAnswer, AttemptQuestion, Exam, ExamAttempt
+from . import answer_sheets, attempts, results, services
+from .models import AnswerSheet, AttemptAnswer, AttemptQuestion, Exam, ExamAttempt
+
+SHEET_PAGE_SCHEMA = {
+    "type": "object",
+    "properties": {"number": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}},
+}
+SHEET_SCHEMA = {
+    "type": "object",
+    "nullable": True,
+    "properties": {
+        "original_name": {"type": "string"},
+        "size_bytes": {"type": "integer"},
+        "optimized_bytes": {"type": "integer"},
+        "page_count": {"type": "integer"},
+        "render_status": {"type": "string", "enum": [c for c, _ in AnswerSheet.RenderStatus.choices]},
+        "render_error": {"type": "string"},
+        "uploaded_at": {"type": "string", "format": "date-time"},
+        "pages": {"type": "array", "items": SHEET_PAGE_SCHEMA},
+    },
+}
+
+
+def sheet_of(attempt: ExamAttempt) -> AnswerSheet | None:
+    try:
+        return attempt.answer_sheet
+    except AnswerSheet.DoesNotExist:
+        return None
+
 
 OPTION_SCHEMA = {
     "type": "object",
@@ -21,7 +48,7 @@ OPTION_SCHEMA = {
 CONTENT_SCHEMA = {
     "type": "object",
     "properties": {
-        "kind": {"type": "string", "enum": ["single", "multiple", "true_false"]},
+        "kind": {"type": "string", "enum": ["single", "multiple", "true_false", "written"]},
         "prompt": {"type": "string"},
         "image": {"type": "object", "nullable": True},
         "options": {"type": "array", "items": OPTION_SCHEMA},
@@ -39,11 +66,12 @@ class AttemptSummarySerializer(serializers.ModelSerializer):
     results_released = serializers.SerializerMethodField()
     score = serializers.SerializerMethodField()
     passed = serializers.SerializerMethodField()
+    awaiting_review = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = ExamAttempt
         fields = ["id", "number", "status", "started_at", "deadline", "ended_at", "max_score", "score", "passed",
-                  "results_released"]  # fmt: skip
+                  "results_released", "awaiting_review"]  # fmt: skip
 
     def get_results_released(self, obj) -> bool:
         return results.attempt_released(obj)
@@ -70,8 +98,9 @@ class LearnerExamSerializer(serializers.ModelSerializer):
     class Meta:
         model = Exam
         fields = [
-            "id", "slug", "title", "kind", "course", "duration_minutes", "opens_at", "closes_at", "max_attempts",
-            "total_marks", "question_total", "availability", "attempts_used", "open_attempt_id",
+            "id", "slug", "title", "kind", "format", "upload_minutes", "course", "duration_minutes", "opens_at",
+            "closes_at", "max_attempts", "total_marks", "question_total", "availability", "attempts_used",
+            "open_attempt_id",
             "price", "current_price", "sale_ends_at", "is_free", "has_access",
         ]  # fmt: skip
 
@@ -198,13 +227,30 @@ class AttemptSerializer(serializers.ModelSerializer):
     questions = serializers.SerializerMethodField()
     answers = serializers.SerializerMethodField()
     results_released = serializers.SerializerMethodField()
+    writing_ends_at = serializers.SerializerMethodField()
+    answer_sheet = serializers.SerializerMethodField()
+    awaiting_review = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = ExamAttempt
         fields = [
-            "id", "exam", "number", "status", "started_at", "deadline", "ended_at", "server_time",
-            "furthest_position", "max_score", "results_released", "questions", "answers",
+            "id", "exam", "number", "status", "started_at", "deadline", "writing_ends_at", "ended_at", "server_time",
+            "furthest_position", "max_score", "results_released", "awaiting_review", "questions", "answers",
+            "answer_sheet",
         ]  # fmt: skip
+
+    def get_writing_ends_at(self, obj) -> str | None:
+        """When the written-answer time ends and only the upload window is left
+        (written exams only; the deadline itself already includes the window)."""
+        if obj.exam.format != Exam.Format.WRITTEN:
+            return None
+        return attempts.writing_ends_at(obj).isoformat()
+
+    @extend_schema_field(SHEET_SCHEMA)
+    def get_answer_sheet(self, obj):
+        if obj.exam.format != Exam.Format.WRITTEN:
+            return None
+        return answer_sheets.payload(sheet_of(obj))
 
     @extend_schema_field(
         {
@@ -215,13 +261,16 @@ class AttemptSerializer(serializers.ModelSerializer):
                 "title": {"type": "string"},
                 "allow_revisit": {"type": "boolean"},
                 "negative_marking": {"type": "boolean"},
+                "format": {"type": "string", "enum": [c for c, _ in Exam.Format.choices]},
+                "upload_minutes": {"type": "integer"},
             },
         }
     )
     def get_exam(self, obj):
         e = obj.exam
         return {"id": e.pk, "slug": e.slug, "title": e.title, "allow_revisit": e.allow_revisit,
-                "negative_marking": e.negative_marking}  # fmt: skip
+                "negative_marking": e.negative_marking, "format": e.format,
+                "upload_minutes": e.upload_minutes}  # fmt: skip
 
     def get_server_time(self, obj) -> str:
         return timezone.now().isoformat()
@@ -298,6 +347,7 @@ class ReviewItemSerializer(serializers.Serializer):
     marks = serializers.DecimalField(max_digits=7, decimal_places=2)
     correct_options = serializers.ListField(child=serializers.IntegerField(), allow_null=True)
     explanation = serializers.CharField()
+    feedback = serializers.CharField()
 
 
 class RankRowSerializer(serializers.Serializer):
@@ -320,6 +370,8 @@ class AttemptResultSerializer(serializers.Serializer):
     exam = serializers.DictField()
     released = serializers.BooleanField()
     release_note = serializers.CharField()
+    review_feedback = serializers.CharField()
+    answer_sheet = serializers.JSONField(allow_null=True)
     summary = SummarySerializer(allow_null=True)
     topics = TopicRowSerializer(many=True)
     review = ReviewItemSerializer(many=True)

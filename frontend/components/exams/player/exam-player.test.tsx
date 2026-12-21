@@ -29,16 +29,19 @@ function makeAttempt(overrides: Partial<Attempt> = {}, exam: Partial<Attempt["ex
   const serverNow = Date.parse("2030-01-01T10:00:00Z");
   return {
     id: 7,
-    exam: { id: 1, slug: "algebra", title: "Algebra check", allow_revisit: true, negative_marking: false, ...exam },
+    exam: { id: 1, slug: "algebra", title: "Algebra check", allow_revisit: true, negative_marking: false, format: "mcq", upload_minutes: 15, ...exam },
     number: 1,
     status: "in_progress",
     started_at: new Date(serverNow).toISOString(),
     deadline: new Date(serverNow + 10 * 60 * 1000).toISOString(),
+    writing_ends_at: null,
     ended_at: null,
     server_time: new Date(serverNow).toISOString(),
     furthest_position: 0,
     max_score: "2.00",
     results_released: false,
+    awaiting_review: false,
+    answer_sheet: null,
     questions: [
       {
         id: 11,

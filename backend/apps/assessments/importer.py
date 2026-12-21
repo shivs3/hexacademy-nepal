@@ -7,8 +7,9 @@ Columns (header row required, names case-insensitive):
 
 - subject: name or slug of an existing subject; topic: name or slug of an
   existing topic in it (optional).
-- kind: single | multiple | true_false (default single). For true_false the
-  options default to "True" and "False" and `correct` is true or false.
+- kind: single | multiple | true_false | written (default single). For
+  true_false the options default to "True" and "False" and `correct` is true
+  or false. A written question leaves the options and `correct` empty.
 - correct: option letters, e.g. "B" or "A,C".
 - tags: separated by ";".
 - Text is plain text: it is HTML-escaped and wrapped in paragraphs. Formulas
@@ -180,35 +181,7 @@ def _check_maths(field: str, text: str):
         raise RowError(field, r"The maths has doubled backslashes. Write \( \frac{a}{b} \), not \\( \\frac{a}{b} \\).")
 
 
-def parse_row(row: dict, lookup: Lookup, default_status: str = Question.Status.DRAFT) -> tuple[dict, list[dict]]:
-    get = lambda key: (row.get(key) or "").strip()  # noqa: E731
-    _check_maths("question", get("question"))
-    _check_maths("explanation", get("explanation"))
-    for column in OPTION_COLUMNS:
-        _check_maths("options", get(column))
-    subject = lookup.subjects.get(get("subject").lower())
-    if subject is None:
-        raise RowError("subject", f"No subject called “{get('subject')}”.")
-    topic = None
-    if get("topic"):
-        topic = lookup.topics.get((subject.pk, get("topic").lower()))
-        if topic is None:
-            raise RowError("topic", f"No topic called “{get('topic')}” in {subject.name}.")
-    kind = (get("kind") or "single").lower().replace("-", "_").replace(" ", "_")
-    if kind not in Question.Kind.values:
-        raise RowError("kind", "Use single, multiple or true_false.")
-    difficulty = (get("difficulty") or "medium").lower()
-    if difficulty not in Difficulty.values:
-        raise RowError("difficulty", "Use easy, medium or hard.")
-    status = (get("status") or default_status).lower()
-    if status not in Question.Status.values:
-        raise RowError("status", "Use draft, active or retired.")
-    prompt = text_to_html(get("question"))
-    if not prompt:
-        raise RowError("question", "The question is empty.")
-
-    texts = [get(c) for c in OPTION_COLUMNS]
-    correct_raw = get("correct").lower()
+def _options(kind: str, texts: list[str], correct_raw: str) -> list[dict]:
     if kind == Question.Kind.TRUE_FALSE:
         if not any(texts):
             texts = ["True", "False"]
@@ -228,6 +201,44 @@ def parse_row(row: dict, lookup: Lookup, default_status: str = Question.Status.D
         services.validate_options(kind, options)
     except DomainError as exc:
         raise RowError("options", str(exc.detail)) from exc
+    return options
+
+
+def parse_row(row: dict, lookup: Lookup, default_status: str = Question.Status.DRAFT) -> tuple[dict, list[dict]]:
+    get = lambda key: (row.get(key) or "").strip()  # noqa: E731
+    _check_maths("question", get("question"))
+    _check_maths("explanation", get("explanation"))
+    for column in OPTION_COLUMNS:
+        _check_maths("options", get(column))
+    subject = lookup.subjects.get(get("subject").lower())
+    if subject is None:
+        raise RowError("subject", f"No subject called “{get('subject')}”.")
+    topic = None
+    if get("topic"):
+        topic = lookup.topics.get((subject.pk, get("topic").lower()))
+        if topic is None:
+            raise RowError("topic", f"No topic called “{get('topic')}” in {subject.name}.")
+    kind = (get("kind") or "single").lower().replace("-", "_").replace(" ", "_")
+    if kind not in Question.Kind.values:
+        raise RowError("kind", "Use single, multiple, true_false or written.")
+    difficulty = (get("difficulty") or "medium").lower()
+    if difficulty not in Difficulty.values:
+        raise RowError("difficulty", "Use easy, medium or hard.")
+    status = (get("status") or default_status).lower()
+    if status not in Question.Status.values:
+        raise RowError("status", "Use draft, active or retired.")
+    prompt = text_to_html(get("question"))
+    if not prompt:
+        raise RowError("question", "The question is empty.")
+
+    texts = [get(c) for c in OPTION_COLUMNS]
+    correct_raw = get("correct").lower()
+    if kind == Question.Kind.WRITTEN:
+        if any(texts) or correct_raw:
+            raise RowError("options", "A written question has no options or correct answer; leave them empty.")
+        options = []
+    else:
+        options = _options(kind, texts, correct_raw)
 
     tags = sorted({t.strip().lower()[:40] for t in get("tags").split(";") if t.strip()})[:20]
     data = {
@@ -332,6 +343,12 @@ def bank_filter(qs, params):
     for field in ("kind", "status", "difficulty"):
         if value := params.get(field):
             qs = qs.filter(**{field: value})
+    # The exam format a question fits: written questions only go in written exams.
+    fmt = params.get("answer_format")
+    if fmt == "written":
+        qs = qs.filter(kind=Question.Kind.WRITTEN)
+    elif fmt == "mcq":
+        qs = qs.exclude(kind=Question.Kind.WRITTEN)
     if course := params.get("course"):
         if course == "shared":
             qs = qs.filter(course__isnull=True)

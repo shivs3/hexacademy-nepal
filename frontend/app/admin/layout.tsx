@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { AppShell, type NavItem, type NavSection } from "@/components/shell/app-shell";
 import { requireStaff } from "@/lib/auth";
-import { canOpenAssignments, canOpenBank, canOpenCertificates, canOpenCatalog, canOpenEnrollments, canOpenExams, canOpenLiveClasses, canOpenOrders, canHandleAccessRequests, hasAnyPerm, hasPerm } from "@/lib/permissions";
+import { canOpenAssignments, canOpenBank, canOpenCertificates, canOpenCatalog, canOpenEnrollments, canOpenExams, canOpenLiveClasses, canOpenOrders, canOpenReviews, canHandleAccessRequests, hasAnyPerm, hasPerm } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: { default: "Staff", template: "%s | Staff | Hexacademy Nepal" }, robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -28,6 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (canOpenExams(user)) assessments.push({ href: "/admin/assessments/exams", label: "Exams", icon: "exams" });
   if (hasPerm(user, "assessments.manage_exams"))
     assessments.push({ href: "/admin/assessments/categories", label: "Exam categories", icon: "categories" });
+  if (canOpenReviews(user)) assessments.push({ href: "/admin/assessments/reviews", label: "Marking", icon: "assignments" });
   if (canOpenBank(user)) assessments.push({ href: "/admin/assessments/questions", label: "Question bank", icon: "bank" });
   if (hasPerm(user, "assessments.manage_question_bank"))
     assessments.push({ href: "/admin/assessments/subjects", label: "Subjects & topics", icon: "categories" });

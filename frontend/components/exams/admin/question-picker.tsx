@@ -11,10 +11,21 @@ import { Checkbox, Select } from "@/components/ui/input";
 import { useApiResource, useDebounced } from "@/hooks/use-api-resource";
 import { DIFFICULTY_LABEL, KIND_LABEL, formatMarks } from "@/lib/assessments";
 import type { Paginated } from "@/types/accounts";
-import type { AdminQuestionSummary, AdminSubject } from "@/types/assessments";
+import type { AdminQuestionSummary, AdminSubject, ExamFormat } from "@/types/assessments";
 
 /** Choose questions from the bank. Only active questions are offered: drafts and retired ones cannot be published. */
-export function QuestionPicker({ exclude, onClose, onAdd }: { exclude: number[]; onClose: () => void; onAdd: (questions: AdminQuestionSummary[]) => void }) {
+export function QuestionPicker({
+  exclude,
+  format = "mcq",
+  onClose,
+  onAdd,
+}: {
+  exclude: number[];
+  /** Only questions that fit the exam: written questions for written exams, the rest otherwise. */
+  format?: ExamFormat;
+  onClose: () => void;
+  onAdd: (questions: AdminQuestionSummary[]) => void;
+}) {
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
@@ -24,6 +35,8 @@ export function QuestionPicker({ exclude, onClose, onAdd }: { exclude: number[];
   const q = useDebounced(search);
   const { data, error, reload } = useApiResource<Paginated<AdminQuestionSummary>>("/admin/assessments/questions/", {
     status: "active",
+    // Not "format": DRF reserves that query parameter for choosing the response type.
+    answer_format: format,
     search: q,
     subject,
     topic,
@@ -47,7 +60,7 @@ export function QuestionPicker({ exclude, onClose, onAdd }: { exclude: number[];
       open
       onOpenChange={(o) => !o && onClose()}
       title="Add questions"
-      description="Active questions you may use. Marks default to each question's own and can be changed for this exam."
+      description={`Active ${format === "written" ? "written-answer" : "multiple-choice and true/false"} questions you may use. Marks default to each question's own and can be changed for this exam.`}
       className="max-w-3xl"
       footer={
         <>
