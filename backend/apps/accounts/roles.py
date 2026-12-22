@@ -51,6 +51,7 @@ ROLES: dict[str, Role] = {
             "cms.publish_blog",
             "cms.view_newsletter_subscribers",
             "cms.manage_notices",
+            "commerce.manage_packages",
             "catalog.manage_catalog",
             "catalog.publish_courses",
             "certificates.manage_certificates",
@@ -88,7 +89,7 @@ ROLES: dict[str, Role] = {
     FINANCE_MANAGER: Role(
         FINANCE_MANAGER,
         "Finance Manager",
-        "Manages orders, payment verification, refunds, coupons and revenue reports.",
+        "Manages orders, payment verification, refunds, coupons, offer packages and revenue reports.",
         (
             _ADMIN_PANEL,
             "commerce.view_orders",
@@ -97,6 +98,7 @@ ROLES: dict[str, Role] = {
             "commerce.manage_coupons",
             "commerce.view_revenue",
             "commerce.manage_payment_settings",
+            "commerce.manage_packages",
         ),
     ),
     SUPPORT_STAFF: Role(

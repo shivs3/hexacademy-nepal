@@ -377,14 +377,100 @@ class SandboxCharge(models.Model):
         return self.token
 
 
+class Package(TimeStampedModel):
+    """An offer package: several courses and exams sold together at one price.
+
+    `price` is the regular package price; `offer_price` an optional lower price
+    until `offer_ends_at` (no end date: until removed). Only published packages
+    are ever shown to visitors; `show_in_slider` and `show_in_notices` choose
+    where they are promoted. Buying one grants every course and exam in it.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        ARCHIVED = "archived", "Archived"
+
+    title = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True)
+    summary = models.CharField(max_length=300, blank=True)  # plain text
+    description = models.TextField(blank=True)  # sanitised rich text
+    image = models.ForeignKey(
+        "cms.MediaAsset", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )  # fmt: skip
+    badge = models.CharField(max_length=40, blank=True, help_text="A short label such as “Limited offer”.")
+    price = models.DecimalField(**MONEY)
+    offer_price = models.DecimalField(**MONEY, null=True, blank=True)
+    offer_ends_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    show_in_slider = models.BooleanField(default=True)
+    show_in_notices = models.BooleanField(default=False)
+    position = models.PositiveIntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+    courses = models.ManyToManyField(Course, through="PackageCourse", related_name="packages")
+    exams = models.ManyToManyField("assessments.Exam", through="PackageExam", related_name="packages")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["position", "-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(price__gt=0), name="commerce_package_price_positive"),
+            models.CheckConstraint(
+                condition=Q(offer_price__isnull=True) | (Q(offer_price__gt=0) & Q(offer_price__lt=F("price"))),
+                name="commerce_package_offer_below_price",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="published") | Q(published_at__isnull=False),
+                name="commerce_package_published_has_date",
+            ),
+        ]
+        permissions = [("manage_packages", "Can create, edit and publish offer packages")]
+
+    def __str__(self):
+        return self.title
+
+    def offer_is_live(self, now=None) -> bool:
+        now = now or timezone.now()
+        return self.offer_price is not None and (self.offer_ends_at is None or self.offer_ends_at > now)
+
+    def current_price(self, now=None) -> Decimal:
+        return self.offer_price if self.offer_is_live(now) else self.price
+
+
+class PackageCourse(models.Model):
+    package = models.ForeignKey(Package, on_delete=models.CASCADE, related_name="course_links")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="+")
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["package", "course"], name="commerce_packagecourse_unique")]
+
+
+class PackageExam(models.Model):
+    package = models.ForeignKey(Package, on_delete=models.CASCADE, related_name="exam_links")
+    exam = models.ForeignKey("assessments.Exam", on_delete=models.CASCADE, related_name="+")
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["package", "exam"], name="commerce_packageexam_unique")]
+
+
 class AccessRequest(TimeStampedModel):
-    """A learner asks for a paid course or exam (the checkout form). Staff check
-    the payment outside the site and approve, which grants access; nothing here
-    is ever treated as proof of payment on its own."""
+    """A learner asks for a paid course, exam or offer package (the checkout
+    form). Staff check the payment outside the site and approve, which grants
+    access; nothing here is ever treated as proof of payment on its own."""
 
     class Kind(models.TextChoices):
         COURSE = "course", "Course"
         EXAM = "exam", "Exam"
+        PACKAGE = "package", "Package"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Waiting for review"
@@ -397,6 +483,7 @@ class AccessRequest(TimeStampedModel):
     kind = models.CharField(max_length=10, choices=Kind.choices)
     course = models.ForeignKey(Course, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     exam = models.ForeignKey("assessments.Exam", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    package = models.ForeignKey(Package, null=True, blank=True, on_delete=models.SET_NULL, related_name="requests")
     # Snapshots, so the request still reads correctly if the item changes or goes.
     item_title = models.CharField(max_length=200)
     price = models.DecimalField(**MONEY)
@@ -425,7 +512,18 @@ class AccessRequest(TimeStampedModel):
                 condition=Q(status="pending", exam__isnull=False),
                 name="commerce_accessrequest_one_pending_exam",
             ),
+            models.UniqueConstraint(
+                fields=["user", "package"],
+                condition=Q(status="pending", package__isnull=False),
+                name="commerce_accessrequest_one_pending_package",
+            ),
         ]
+
+    @property
+    def item(self):
+        return {self.Kind.COURSE: self.course, self.Kind.EXAM: self.exam, self.Kind.PACKAGE: self.package}.get(
+            self.kind
+        )
 
     def __str__(self):
         return self.number

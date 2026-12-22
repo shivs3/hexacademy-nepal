@@ -2,10 +2,12 @@ import { FileText, Megaphone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PackageCard } from "@/components/commerce/package-card";
 import { EmptyState } from "@/components/ui/feedback";
 import { buildMetadata, getSiteSettings } from "@/lib/cms";
 import { noticePreview } from "@/lib/notice-preview";
 import { getNotices } from "@/lib/notices";
+import { getPackages } from "@/lib/packages";
 import { formatDate } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NoticesPage() {
-  const notices = await getNotices();
+  const [notices, offers] = await Promise.all([getNotices(), getPackages("notices")]);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-14 sm:px-6">
@@ -23,9 +25,24 @@ export default async function NoticesPage() {
         <p className="mt-3 text-lg text-muted">Announcements and updates from the Hexacademy team.</p>
       </header>
 
-      {notices.length === 0 ? (
+      {offers.length > 0 && (
+        <section aria-labelledby="offers-heading" className="mt-10">
+          <h2 id="offers-heading" className="text-2xl font-bold">
+            Current offers
+          </h2>
+          <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {offers.map((pkg) => (
+              <li key={pkg.id}>
+                <PackageCard pkg={pkg} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {notices.length === 0 && offers.length === 0 ? (
         <EmptyState className="mt-10" icon={Megaphone} title="No notices right now" description="Check back later for announcements." />
-      ) : (
+      ) : notices.length === 0 ? null : (
         <ul className="mt-10 grid gap-4">
           {notices.map((n) => {
             const preview = noticePreview(n);

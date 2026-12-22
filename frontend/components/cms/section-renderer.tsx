@@ -12,6 +12,7 @@ import {
 } from "./sections/content";
 import { HeroSection } from "./sections/hero";
 import { ContactSection, FaqSection, NewsletterSection } from "./sections/interactive";
+import { PackageSliderSection } from "./sections/package-slider";
 
 /**
  * Maps each backend section type (apps/cms/sections.py) to its component.
@@ -50,6 +51,8 @@ function renderSection(section: Section, index: number, settings: SiteSettings) 
       return <CourseCategoriesSection data={section.data} level={level} />;
     case "instructors":
       return <InstructorsSection data={section.data} level={level} />;
+    case "package_slider":
+      return <PackageSliderSection data={section.data} level={level} />;
     default:
       return null;
   }

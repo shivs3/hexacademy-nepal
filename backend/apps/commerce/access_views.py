@@ -1,14 +1,15 @@
 """Access requests (the checkout form) and staff control of what each learner can use.
 
 Learner:
-  GET  /checkout/item/?course=<slug> | ?exam=<slug>   price, instructions, pending request
+  GET  /checkout/item/?course=<slug> | ?exam=<slug> | ?package=<slug>
+                                                      price, instructions, pending request
   POST /access-requests/                              send the form
   GET  /me/access-requests/                           my requests
   POST /me/access-requests/<number>/cancel/
 
 Staff (`learning.manage_enrollments` or `commerce.manage_orders`):
   GET  /admin/commerce/requests/                      ?status= &kind= &search=
-  POST /admin/commerce/requests/<id>/approve/         grants the course or exam
+  POST /admin/commerce/requests/<id>/approve/         grants the course, exam or every item of a package
   POST /admin/commerce/requests/<id>/reject/          note required
 
 Staff (`learning.manage_enrollments`):
@@ -45,7 +46,7 @@ from apps.live_classes.models import Batch, BatchMembership
 from common.exceptions import DomainError
 from common.permissions import HasPerm
 
-from . import access_requests
+from . import access_requests, packages
 from .access_serializers import (
     AccessExamSerializer,
     AccessOptionsSerializer,
@@ -74,12 +75,13 @@ def _instructions() -> str:
 
 
 @extend_schema(
-    parameters=[OpenApiParameter("course", str), OpenApiParameter("exam", str)],
+    parameters=[OpenApiParameter("course", str), OpenApiParameter("exam", str), OpenApiParameter("package", str)],
     responses=CheckoutItemSerializer,
 )
 class CheckoutItemView(APIView):
     def get(self, request):
-        course_slug, exam_slug = request.query_params.get("course"), request.query_params.get("exam")
+        params = request.query_params
+        course_slug, exam_slug, package_slug = params.get("course"), params.get("exam"), params.get("package")
         pending = AccessRequest.objects.filter(user=request.user, status=AccessRequest.Status.PENDING)
         if course_slug:
             course = get_object_or_404(Course.objects.filter(status=Course.Status.PUBLISHED), slug=course_slug)
@@ -103,8 +105,23 @@ class CheckoutItemView(APIView):
                 "list_price": exam.price,
             }
             pending = pending.filter(exam=exam)
+        elif package_slug:
+            package = get_object_or_404(packages.published_packages(), slug=package_slug)
+            item = {
+                "kind": "package",
+                "slug": package.slug,
+                "title": package.title,
+                "price": package.current_price(),
+                "list_price": package.price,
+                "includes": [c.title for c in packages.public_courses(package)]
+                + [e.title for e in packages.public_exams(package)],
+                "has_everything": not any(packages.missing_for(request.user, package)),
+            }
+            pending = pending.filter(package=package)
         else:
-            raise DomainError("Choose a course or an exam.")
+            raise DomainError("Choose a course, an exam or a package.")
+        item.setdefault("includes", [])
+        item.setdefault("has_everything", False)
         item["pending_request"] = pending.first()
         item["instructions"] = _instructions()
         return Response(CheckoutItemSerializer(item).data)
@@ -127,7 +144,7 @@ class MyAccessRequestsView(generics.ListAPIView):
     filter_backends: list = []
 
     def get_queryset(self):
-        return AccessRequest.objects.filter(user=self.request.user).select_related("course", "exam")
+        return AccessRequest.objects.filter(user=self.request.user).select_related("course", "exam", "package")
 
 
 class MyAccessRequestCancelView(APIView):

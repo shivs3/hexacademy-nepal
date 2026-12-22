@@ -1,5 +1,5 @@
-"""Access requests: the checkout for paid courses and exams while no payment
-gateway is connected.
+"""Access requests: the checkout for paid courses, exams and offer packages
+while no payment gateway is connected.
 
 A learner fills in the form (name, phone, how they paid). The request is
 stored, emailed to the address in PaymentSettings and listed in the admin.
@@ -27,7 +27,8 @@ from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from common.exceptions import ConflictError, DomainError
 
-from .models import AccessRequest, PaymentSettings
+from . import packages
+from .models import AccessRequest, Package, PaymentSettings
 
 logger = logging.getLogger(__name__)
 
@@ -59,18 +60,45 @@ def _check_exam(user, exam: Exam) -> None:
         raise ConflictError("You already have access to this exam.", code="already_has_access")
 
 
-def create(user, *, course: Course | None = None, exam: Exam | None = None, request=None, **details) -> AccessRequest:
-    require_verified_email(user, "request a course or exam")
-    if (course is None) == (exam is None):
-        raise DomainError("Choose one course or one exam.")
+def _check_package(user, package: Package) -> None:
+    if package.status != Package.Status.PUBLISHED:
+        raise DomainError("This package is not available.", code="not_available", status_code=404)
+    package = packages.with_items(Package.objects.filter(pk=package.pk)).get()
+    if packages.unavailable_items(package):
+        raise DomainError(
+            "This package is being updated. Please try again later.", code="not_available", status_code=409
+        )
+    courses, exams = packages.missing_for(user, package)
+    if not courses and not exams:
+        raise ConflictError("You already have everything in this package.", code="already_has_access")
+
+
+def create(
+    user,
+    *,
+    course: Course | None = None,
+    exam: Exam | None = None,
+    package: Package | None = None,
+    request=None,
+    **details,
+) -> AccessRequest:
+    require_verified_email(user, "request a course, exam or package")
+    if sum(x is not None for x in (course, exam, package)) != 1:
+        raise DomainError("Choose one course, exam or package.")
+    pending = AccessRequest.objects.filter(user=user, status=AccessRequest.Status.PENDING)
     if course is not None:
         _check_course(user, course)
         kind, title, price = AccessRequest.Kind.COURSE, course.title, course.current_price()
-    else:
+        pending = pending.filter(course=course)
+    elif exam is not None:
         _check_exam(user, exam)
         kind, title, price = AccessRequest.Kind.EXAM, exam.title, exam.current_price()
-    pending = AccessRequest.objects.filter(user=user, status=AccessRequest.Status.PENDING)
-    if pending.filter(course=course).exists() if course else pending.filter(exam=exam).exists():
+        pending = pending.filter(exam=exam)
+    else:
+        _check_package(user, package)
+        kind, title, price = AccessRequest.Kind.PACKAGE, package.title, package.current_price()
+        pending = pending.filter(package=package)
+    if pending.exists():
         raise ConflictError("You have already sent a request for this. We will be in touch.", code="already_requested")
     try:
         with transaction.atomic():
@@ -80,6 +108,7 @@ def create(user, *, course: Course | None = None, exam: Exam | None = None, requ
                 kind=kind,
                 course=course,
                 exam=exam,
+                package=package,
                 item_title=title[:200],
                 price=price,
                 **details,
@@ -131,10 +160,39 @@ def deliver_email(request_id: int) -> bool:
 
 
 def _locked_pending(req: AccessRequest) -> AccessRequest:
-    req = AccessRequest.objects.select_for_update(of=("self",)).select_related("user", "course", "exam").get(pk=req.pk)
+    locked = AccessRequest.objects.select_for_update(of=("self",))
+    req = locked.select_related("user", "course", "exam", "package").get(pk=req.pk)
     if req.status != AccessRequest.Status.PENDING:
         raise ConflictError(f"This request is already {req.get_status_display().lower()}.", code="not_pending")
     return req
+
+
+def _grant_package(req: AccessRequest, *, actor, request=None) -> str:
+    """Grant every course and exam in the package, all or nothing (the caller's
+    transaction). Items the learner already holds are left as they are."""
+    if req.package is None:
+        raise DomainError("This package no longer exists. Reject the request instead.")
+    package = packages.with_items(Package.objects.filter(pk=req.package_id)).get()
+    if blocked := packages.unavailable_items(package):
+        raise DomainError(
+            "Publish these first, or take them out of the package: " + ", ".join(blocked[:5]),
+            code="package_items_unpublished",
+        )
+    courses, exams = packages.courses_of(package), packages.exams_of(package)
+    for course in courses:
+        learning.grant(req.user, course, actor=actor, request=request)
+    for exam in exams:
+        exam_access.grant(req.user, exam, actor=actor, source=ExamAccess.Source.REQUEST, request=request)
+    audit.record(
+        "commerce.package_granted",
+        actor=actor,
+        target=package,
+        request=request,
+        user=req.user_id,
+        courses=len(courses),
+        exams=len(exams),
+    )
+    return "/dashboard"
 
 
 def _close(req: AccessRequest, status: str, *, actor, note: str) -> None:
@@ -150,11 +208,13 @@ def approve(req: AccessRequest, *, actor, note: str = "", request=None) -> Acces
             raise DomainError("This course no longer exists. Reject the request instead.")
         learning.grant(req.user, req.course, actor=actor, request=request)
         link = f"/learn/{req.course.slug}"
-    else:
+    elif req.kind == AccessRequest.Kind.EXAM:
         if req.exam is None:
             raise DomainError("This exam no longer exists. Reject the request instead.")
         exam_access.grant(req.user, req.exam, actor=actor, source=ExamAccess.Source.REQUEST, request=request)
         link = f"/dashboard/exams/{req.exam.slug}"
+    else:
+        link = _grant_package(req, actor=actor, request=request)
     _close(req, AccessRequest.Status.APPROVED, actor=actor, note=note)
     audit.record("commerce.access_request_approved", actor=actor, target=req, request=request)
     notify(

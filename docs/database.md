@@ -227,3 +227,10 @@ ExamAttempt ──1:1── WrittenReview >── User (reviewer)     reviewer, 
 | `notifications_notification` | Kinds `review_assigned` and `exam_marked` added |
 
 A written attempt is finalised with `score` null and gets its score, `passed` and `graded_at` only when the review is completed.
+
+## Offer packages (2026-12-22)
+
+- `commerce_package`: `title`, `slug` (unique), `summary`, `description` (sanitised HTML), `image` → `cms_mediaasset` (SET_NULL), `badge`, `price`, `offer_price` (nullable), `offer_ends_at`, `status` (draft/published/archived), `show_in_slider`, `show_in_notices`, `position`, `published_at`, `created_by`/`updated_by`. Check constraints: `price > 0`; `offer_price` null or `0 < offer_price < price`; published rows have `published_at`.
+- `commerce_packagecourse` and `commerce_packageexam`: the ordered items (`position`). `package` and the item both CASCADE; unique (package, item). Only draft courses and exams can be deleted, so a live package never loses an item silently.
+- `commerce_accessrequest` gains `kind = package` and `package` → `commerce_package` (SET_NULL, so request history survives a deleted package). A partial unique constraint `commerce_accessrequest_one_pending_package` allows one pending request per user and package.
+- Migration: `commerce 0003_offer_packages`.

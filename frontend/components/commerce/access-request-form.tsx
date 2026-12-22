@@ -16,7 +16,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { api } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import { formatPrice } from "@/lib/catalog";
-import { ACCESS_REQUEST_STATUS } from "@/lib/commerce";
+import { ACCESS_KIND_LABELS, ACCESS_REQUEST_STATUS } from "@/lib/commerce";
 import { formatDateTime } from "@/lib/utils";
 import { z } from "@/lib/zod";
 import type { CheckoutItem, MyAccessRequest } from "@/types/access";
@@ -75,10 +75,20 @@ export function AccessRequestForm({ item, defaultName }: { item: CheckoutItem; d
   const summary = (
     <Card className="self-start">
       <CardHeader>
-        <CardTitle>{item.kind === "course" ? "Course" : "Exam"}</CardTitle>
+        <CardTitle>{ACCESS_KIND_LABELS[item.kind]}</CardTitle>
       </CardHeader>
       <CardBody className="flex flex-col gap-2">
         <p className="font-medium text-navy">{item.title}</p>
+        {item.includes.length > 0 && (
+          <div className="text-sm">
+            <p className="text-muted">Includes</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-body">
+              {item.includes.map((title, i) => (
+                <li key={`${i}-${title}`}>{title}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="flex items-baseline justify-between border-t border-line pt-3 text-sm">
           <span className="text-muted">Price</span>
           <span className="flex items-baseline gap-2">
@@ -114,7 +124,8 @@ export function AccessRequestForm({ item, defaultName }: { item: CheckoutItem; d
               </Badge>
             </div>
             <p className="text-sm text-body">
-              Our team will check your payment and add this {item.kind} to your account. You&apos;ll get a notification
+              Our team will check your payment and add {item.kind === "package" ? "everything in this package" : `this ${item.kind}`} to your
+              account. You&apos;ll get a notification
               when it&apos;s ready, usually within one working day.
             </p>
             {item.instructions && (
@@ -147,8 +158,8 @@ export function AccessRequestForm({ item, defaultName }: { item: CheckoutItem; d
             </div>
           ) : (
             <p className="text-sm text-body">
-              Send your details and we&apos;ll contact you about payment. Once it&apos;s confirmed, we add the {item.kind} to
-              your account.
+              Send your details and we&apos;ll contact you about payment. Once it&apos;s confirmed, we add{" "}
+              {item.kind === "package" ? "everything in the package" : `the ${item.kind}`} to your account.
             </p>
           )}
           {unverified && <VerifyEmailNotice>Verify your email address before sending a request.</VerifyEmailNotice>}

@@ -1,6 +1,6 @@
 import type { BadgeTone } from "@/components/ui/feedback";
 import { decimalToMinor } from "@/lib/catalog";
-import type { AccessRequestStatus } from "@/types/access";
+import type { AccessRequestKind, AccessRequestStatus } from "@/types/access";
 import type { MyOrder, OrderStatus, PaymentAction, PaymentStatus } from "@/types/commerce";
 
 export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: BadgeTone }> = {
@@ -76,6 +76,12 @@ export function checkoutHref(courseSlug: string): string {
 export function examCheckoutHref(examSlug: string): string {
   return `/checkout?exam=${encodeURIComponent(examSlug)}`;
 }
+
+export function packageCheckoutHref(packageSlug: string): string {
+  return `/checkout?package=${encodeURIComponent(packageSlug)}`;
+}
+
+export const ACCESS_KIND_LABELS: Record<AccessRequestKind, string> = { course: "Course", exam: "Exam", package: "Package" };
 
 export const ACCESS_REQUEST_STATUS: Record<AccessRequestStatus, { label: string; tone: BadgeTone }> = {
   pending: { label: "Waiting for review", tone: "warning" },

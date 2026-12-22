@@ -28,6 +28,8 @@ const item: CheckoutItem = {
   price: "200.00",
   list_price: "200.00",
   pending_request: null,
+  includes: [],
+  has_everything: false,
   instructions: "<p>Pay to eSewa 98XXXXXXXX</p>",
 };
 
@@ -86,6 +88,31 @@ describe("AccessRequestForm", () => {
     await userEvent.type(screen.getByLabelText(/Phone number/), "9800000000");
     await userEvent.click(screen.getByRole("button", { name: "Send request" }));
     expect(await screen.findByText("You can already take this exam.")).toBeInTheDocument();
+  });
+
+  it("sends a package request and lists what the package includes", async () => {
+    respond = () => Promise.resolve({ ...sent, kind: "package" });
+    const pkg: CheckoutItem = {
+      ...item,
+      kind: "package",
+      slug: "starter-pack",
+      title: "Starter pack",
+      price: "1999.00",
+      list_price: "2500.00",
+      includes: ["Python basics", "Loksewa mock"],
+    };
+    render(<AccessRequestForm item={pkg} defaultName="Sita Sharma" />);
+    expect(screen.getByText("Package")).toBeInTheDocument();
+    expect(screen.getByText("Python basics")).toBeInTheDocument();
+    expect(screen.getByText("Loksewa mock")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/Phone number/), "9800000000");
+    await userEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const [, body] = calls[0] as [string, Record<string, unknown>];
+    expect(body).toMatchObject({ package: "starter-pack" });
+    expect(body).not.toHaveProperty("price");
+    expect(await screen.findByText(/everything in this package/)).toBeInTheDocument();
   });
 
   it("shows an existing pending request instead of the form", () => {

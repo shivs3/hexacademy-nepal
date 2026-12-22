@@ -1,6 +1,7 @@
 /** Public CMS payloads (mirrors apps/cms/serializers.py). */
 
 import type { CourseCard, Instructor } from "./catalog";
+import type { PackageCard } from "./packages";
 
 export type MediaRef = {
   id: number;
@@ -115,6 +116,15 @@ export type SectionDataMap = {
     categories: { name: string; slug: string; description: string; course_count: number }[];
   };
   instructors: { heading: string; intro: string; limit: number; instructors: Instructor[] };
+  /** Offer packages, resolved by the backend: published packages only. */
+  package_slider: {
+    heading: string;
+    intro: string;
+    source: "slider" | "chosen";
+    autoplay: boolean;
+    interval: number;
+    packages: PackageCard[];
+  };
 };
 
 export type SectionType = keyof SectionDataMap;

@@ -1,7 +1,7 @@
 /** Access requests (the checkout form) and staff control of each learner's access. */
 
 export type AccessRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
-export type AccessRequestKind = "course" | "exam";
+export type AccessRequestKind = "course" | "exam" | "package";
 
 export type MyAccessRequest = {
   number: string;
@@ -29,6 +29,10 @@ export type CheckoutItem = {
   /** The actual price, before any offer. */
   list_price: string;
   pending_request: MyAccessRequest | null;
+  /** Packages only: titles of the courses and exams included. */
+  includes: string[];
+  /** Packages only: the learner already holds everything in it. */
+  has_everything: boolean;
   /** Sanitised rich text set by staff: how to pay. */
   instructions: string;
 };

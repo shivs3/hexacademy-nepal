@@ -1,15 +1,23 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from . import access_views, admin_views, views
+from . import access_views, admin_views, package_api, views
 
 router = SimpleRouter()
 router.register("admin/commerce/orders", admin_views.AdminOrderViewSet, basename="admin-commerce-orders")
 router.register("admin/commerce/payments", admin_views.AdminPaymentViewSet, basename="admin-commerce-payments")
 router.register("admin/commerce/coupons", admin_views.AdminCouponViewSet, basename="admin-commerce-coupons")
 router.register("admin/commerce/requests", access_views.AdminAccessRequestViewSet, basename="admin-commerce-requests")
+router.register("admin/commerce/packages", package_api.AdminPackageViewSet, basename="admin-commerce-packages")
 
 urlpatterns = [
+    path("packages/", package_api.PackageListView.as_view(), name="packages"),
+    path("packages/<slug:slug>/", package_api.PackageDetailView.as_view(), name="package"),
+    path(
+        "admin/commerce/package-options/",
+        package_api.AdminPackageOptionsView.as_view(),
+        name="admin-commerce-package-options",
+    ),
     path("checkout/item/", access_views.CheckoutItemView.as_view(), name="checkout-item"),
     path("access-requests/", access_views.AccessRequestCreateView.as_view(), name="access-request-create"),
     path("me/access-requests/", access_views.MyAccessRequestsView.as_view(), name="my-access-requests"),

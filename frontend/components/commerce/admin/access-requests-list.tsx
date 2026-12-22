@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useApiResource, useDebounced } from "@/hooks/use-api-resource";
 import { formatPrice } from "@/lib/catalog";
-import { ACCESS_REQUEST_STATUS } from "@/lib/commerce";
+import { ACCESS_KIND_LABELS, ACCESS_REQUEST_STATUS } from "@/lib/commerce";
 import { formatDateTime } from "@/lib/utils";
 import type { Paginated } from "@/types/accounts";
 import type { AccessRequestStatus, AdminAccessRequest } from "@/types/access";
@@ -77,9 +77,10 @@ export function AccessRequestsList({ initialStatus = "pending", canManageUsers }
       <div className="flex flex-col gap-3 sm:flex-row">
         <SearchBox value={search} onChange={set(setSearch)} label="Search requests" placeholder="Number, name, phone, email, payment reference or item" />
         <Select aria-label="Filter by type" value={kind} onChange={(e) => set(setKind)(e.target.value)} className="sm:w-40">
-          <option value="">Courses and exams</option>
+          <option value="">All types</option>
           <option value="course">Courses</option>
           <option value="exam">Exams</option>
+          <option value="package">Packages</option>
         </Select>
       </div>
 
@@ -99,7 +100,7 @@ export function AccessRequestsList({ initialStatus = "pending", canManageUsers }
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <p className="font-medium text-navy">
-                        {r.item_title} <span className="text-sm font-normal text-muted">· {r.kind === "course" ? "Course" : "Exam"}</span>
+                        {r.item_title} <span className="text-sm font-normal text-muted">· {ACCESS_KIND_LABELS[r.kind]}</span>
                       </p>
                       <p className="text-xs text-muted">
                         {r.number} · {formatDateTime(r.created_at)}

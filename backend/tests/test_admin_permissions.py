@@ -90,8 +90,21 @@ def test_students_are_refused_everywhere(client_for):
 )
 def test_roles_are_kept_out_of_other_domains(client_for, role, prefix):
     statuses = _statuses(client_for(role), prefix)
+    if role == roles.CONTENT_EDITOR:
+        # Offer packages are marketing content editors manage; they hold no orders or money data.
+        statuses = {k: v for k, v in statuses.items() if not k[1].startswith(PACKAGE_PATHS)}
     assert statuses
     assert _leaks(statuses, {403, 405}) == {}
+
+
+PACKAGE_PATHS = ("/api/v1/admin/commerce/packages/", "/api/v1/admin/commerce/package-options/")
+
+
+def test_editors_reach_offer_packages_but_not_orders(client_for):
+    statuses = _statuses(client_for(roles.CONTENT_EDITOR), "/api/v1/admin/commerce/")
+    packages = {k: v for k, v in statuses.items() if k[1].startswith(PACKAGE_PATHS)}
+    assert packages
+    assert all(v != 403 for v in packages.values())
 
 
 def test_teaching_assistants_only_reach_the_answer_sheets_assigned_to_them(client_for):

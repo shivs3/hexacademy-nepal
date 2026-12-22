@@ -6,7 +6,7 @@ from apps.catalog.models import Course
 from apps.learning.models import Enrollment
 from apps.live_classes.models import BatchMembership
 
-from .models import AccessRequest
+from .models import AccessRequest, Package
 from .serializers import MONEY
 
 
@@ -23,6 +23,7 @@ def _plain(value: str, limit: int) -> str:
 class AccessRequestInputSerializer(serializers.Serializer):
     course = serializers.SlugField(required=False, allow_blank=True)
     exam = serializers.SlugField(required=False, allow_blank=True)
+    package = serializers.SlugField(required=False, allow_blank=True)
     full_name = serializers.CharField(max_length=150)
     phone = serializers.RegexField(r"^\+?[0-9 ()-]{7,20}$", max_length=30, error_messages={
         "invalid": "Enter a phone number, digits only (a leading + is fine)."
@@ -42,20 +43,17 @@ class AccessRequestInputSerializer(serializers.Serializer):
     def validate_message(self, value):
         return _plain(value, 2000)
 
+    ITEMS = (("course", Course), ("exam", Exam), ("package", Package))
+
     def validate(self, attrs):
-        course, exam = attrs.get("course") or "", attrs.get("exam") or ""
-        if bool(course) == bool(exam):
-            raise serializers.ValidationError("Choose one course or one exam.")
-        if course:
-            attrs["course"] = Course.objects.filter(slug=course).first()
-            attrs.pop("exam", None)
-            if attrs["course"] is None:
-                raise serializers.ValidationError({"course": "This course is not available."})
-        else:
-            attrs["exam"] = Exam.objects.filter(slug=exam).first()
-            attrs.pop("course", None)
-            if attrs["exam"] is None:
-                raise serializers.ValidationError({"exam": "This exam is not available."})
+        chosen = [(key, model, attrs.pop(key, "") or "") for key, model in self.ITEMS]
+        chosen = [(key, model, slug) for key, model, slug in chosen if slug]
+        if len(chosen) != 1:
+            raise serializers.ValidationError("Choose one course, exam or package.")
+        key, model, slug = chosen[0]
+        attrs[key] = model.objects.filter(slug=slug).first()
+        if attrs[key] is None:
+            raise serializers.ValidationError({key: f"This {key} is not available."})
         return attrs
 
 
@@ -71,7 +69,7 @@ class MyAccessRequestSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
     def get_item_slug(self, obj) -> str:
-        item = obj.course if obj.kind == AccessRequest.Kind.COURSE else obj.exam
+        item = obj.item
         return item.slug if item else ""
 
 
@@ -82,6 +80,12 @@ class CheckoutItemSerializer(serializers.Serializer):
     price = serializers.DecimalField(**MONEY, help_text="What the learner pays now (the offer price while it lasts).")
     list_price = serializers.DecimalField(**MONEY, help_text="The actual price, before any offer.")
     pending_request = MyAccessRequestSerializer(allow_null=True)
+    includes = serializers.ListField(
+        child=serializers.CharField(), help_text="Packages only: titles of the courses and exams included."
+    )
+    has_everything = serializers.BooleanField(
+        help_text="Packages only: the learner already holds every course and exam in it."
+    )
     instructions = serializers.CharField(help_text="Sanitised rich text: how to pay.")
 
 
@@ -109,7 +113,11 @@ class AdminAccessRequestSerializer(serializers.ModelSerializer):
         ]  # fmt: skip
 
     def get_item_id(self, obj) -> int | None:
-        return obj.course_id if obj.kind == AccessRequest.Kind.COURSE else obj.exam_id
+        return {
+            AccessRequest.Kind.COURSE: obj.course_id,
+            AccessRequest.Kind.EXAM: obj.exam_id,
+            AccessRequest.Kind.PACKAGE: obj.package_id,
+        }.get(obj.kind)
 
 
 class DecisionSerializer(serializers.Serializer):

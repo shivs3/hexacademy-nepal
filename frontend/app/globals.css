@@ -89,3 +89,13 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Offer packages slider: a short fade between slides (skipped under reduced motion). */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

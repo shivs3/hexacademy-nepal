@@ -426,3 +426,19 @@ The last page and the reader preferences are stored in `localStorage` per browse
 ## ADR-069: The format filter is called `answer_format`
 
 DRF treats `?format=` as a renderer choice, so `?format=written` answered 404. The exams list and question bank filter on `answer_format` instead.
+
+## ADR-070: Offer packages are sold through access requests
+
+Production has no payment gateway enabled, so a package is requested like a course or exam: staff confirm payment and approval grants every item in one transaction. Packages are not order items yet; adding them to the order/gateway checkout is a follow-up for when a gateway goes live.
+
+## ADR-071: A package is published only when every item is published
+
+A learner must get everything they pay for. Publishing checks that every item is published. Approval checks again and refuses if an item was unpublished since. The public "if bought separately" figure is the sum of the items' real current prices (exams sold only with their course are left out) and is shown only when it exceeds the package price, so no saving is ever invented.
+
+## ADR-072: The home page slider is a CMS section
+
+The slider is a `package_slider` page-builder section, so editors place, hide or reorder it like any other section and can pick packages by hand or use those flagged "show in slider". `manage.py add_package_slider` adds it to the home page once and refuses if the home page has unpublished edits, so it never publishes someone's draft. The slider follows the WAI-ARIA carousel pattern: pause control, slide picker, arrow keys, pause on hover or focus, and no autoplay under `prefers-reduced-motion`.
+
+## ADR-073: Packages appear on the Notices page by flag, not as notices
+
+A package flagged `show_in_notices` is listed under "Current offers" on `/notices`, so it stays in step with its price and status. To announce a package in the pop-up, staff create a normal notice that links to it.

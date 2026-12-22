@@ -619,3 +619,12 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Backend: `answer_sheets.py`, `reviews.py`, `review_serializers.py`, `review_views.py`, `services.move_exams_to_category`, role permission `review_written_answers`, migrations `assessments 0006`, `notifications 0003`.
 - Tests: `tests/test_written_exams.py` and others; `written.test.tsx` (9), `reviews-queue.test.tsx` (2), `assign-access.test.tsx` (category tick). Backend 572 passed; frontend 194 passed. tsc, eslint, ruff, OpenAPI validation, migration check and production build are clean.
 - Not done: reopening a marked attempt does not revoke a certificate already issued from it.
+
+## Offer packages (2026-12-22)
+
+- **Packages** (ADR-070…073). Admin > Commerce > Offer packages (`/admin/commerce/packages`) lists packages with search and a status filter. The editor sets title, slug, summary, image, rich-text description, badge, price, offer price with an end time (Nepal time), slider/notices flags and order. It picks courses and exams (searchable, reorderable), shows the "bought separately" total and warns about unpublished items.
+- **Public.** A `package_slider` home page section (accessible carousel), plus `/packages` and `/packages/[slug]` with included course cards and exam details. "Current offers" appears on `/notices`. Checkout `/checkout?package=slug` lists what is included; staff approval grants every item. Requests show the Package type in Admin > Access requests and My requests.
+- Backend: `commerce/models.py` (`Package`, `PackageCourse`, `PackageExam`, `AccessRequest.package`), `packages.py` (service), `package_api.py`, `cms_sections.py`, `access_requests.py` (`_grant_package`), the `add_package_slider` command, role permission `commerce.manage_packages` (content editor, finance manager), and migration `commerce 0003`.
+- Frontend: `types/packages.ts`, `lib/packages.ts`, `components/commerce/package-card.tsx`, `components/cms/sections/package-slider.tsx`, `components/commerce/admin/packages-list.tsx` and `package-editor.tsx`, the public `app/(public)/packages/` pages, and the admin `app/admin/commerce/packages/` pages.
+- Tests: `apps/commerce/tests/test_packages.py` (17), the admin permission audit updated, `package-slider.test.tsx` (5) and the package case in `access-request-form.test.tsx`. Backend 590 passed; frontend 200 passed. tsc, eslint, ruff, OpenAPI validation, migration check and production build are clean.
+- Not done: packages cannot yet go through the order/gateway checkout or take coupons (ADR-070).

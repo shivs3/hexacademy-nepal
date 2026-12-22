@@ -12,7 +12,7 @@ import { useApiResource } from "@/hooks/use-api-resource";
 import { api } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { formatPrice } from "@/lib/catalog";
-import { ACCESS_REQUEST_STATUS } from "@/lib/commerce";
+import { ACCESS_KIND_LABELS, ACCESS_REQUEST_STATUS } from "@/lib/commerce";
 import { formatDateTime } from "@/lib/utils";
 import type { Paginated } from "@/types/accounts";
 import type { MyAccessRequest } from "@/types/access";
@@ -21,6 +21,7 @@ function itemHref(r: MyAccessRequest): string | null {
   if (!r.item_slug) return null;
   const slug = encodeURIComponent(r.item_slug);
   if (r.kind === "exam") return `/dashboard/exams/${slug}`;
+  if (r.kind === "package") return r.status === "approved" ? "/dashboard" : `/packages/${slug}`;
   return r.status === "approved" ? `/learn/${slug}` : `/courses/${slug}`;
 }
 
@@ -89,7 +90,7 @@ export function MyAccessRequests() {
                     )}
                   </p>
                   <p className="text-sm text-muted">
-                    {r.kind === "course" ? "Course" : "Exam"} · {r.number} · {formatDateTime(r.created_at)}
+                    {ACCESS_KIND_LABELS[r.kind]} · {r.number} · {formatDateTime(r.created_at)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
@@ -107,7 +108,7 @@ export function MyAccessRequests() {
                 <div className="flex flex-wrap gap-2">
                   {r.status === "approved" && href && (
                     <Button asChild size="sm">
-                      <Link href={href}>{r.kind === "course" ? "Start learning" : "Open exam"}</Link>
+                      <Link href={href}>{r.kind === "course" ? "Start learning" : r.kind === "exam" ? "Open exam" : "Go to my courses and exams"}</Link>
                     </Button>
                   )}
                   {r.status === "pending" && (

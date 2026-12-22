@@ -36,6 +36,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const commerce: NavItem[] = [];
   if (canHandleAccessRequests(user)) commerce.push({ href: "/admin/commerce/requests", label: "Access requests", icon: "requests" });
   if (canOpenOrders(user)) commerce.push({ href: "/admin/commerce/orders", label: "Orders", icon: "orders" });
+  if (hasPerm(user, "commerce.manage_packages"))
+    commerce.push({ href: "/admin/commerce/packages", label: "Offer packages", icon: "packages" });
   if (hasPerm(user, "commerce.manage_coupons")) commerce.push({ href: "/admin/commerce/coupons", label: "Coupons", icon: "coupons" });
   if (hasPerm(user, "commerce.view_revenue")) commerce.push({ href: "/admin/commerce/revenue", label: "Revenue", icon: "analytics" });
   if (hasPerm(user, "commerce.manage_payment_settings"))

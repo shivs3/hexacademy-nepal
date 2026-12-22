@@ -140,3 +140,10 @@ Email security@hexacademynepal.com (to be set up before launch).
 - **Roles.** `assessments.review_written_answers` (Instructor, Teaching Assistant, Exam Coordinator) lets a user mark assigned sheets. It does not let them edit exams or see answer keys of other exams. Assigning reviewers and moving exams between categories need edit rights on every exam involved.
 - **Audit.** Uploads, re-renders, assignments, completions (with the total only, not the answers), reopenings and bulk category moves are audited.
 - **Known limit.** Reopening a marked attempt does not withdraw a certificate it has already earned. Staff revoke it separately if needed.
+
+## Offer packages (2026-12-22)
+
+- Prices come from the server: the request stores `package.current_price()`, and any `price` the browser sends is ignored.
+- Public endpoints and the slider section show only published packages and only their published items. Publishing is refused while any item is a draft, and approval is all or nothing.
+- `commerce.manage_packages` lets content editors and finance managers edit packages. It gives no access to orders, payments, payment settings or exam content. The admin permission audit (`tests/test_admin_permissions.py`) allows editors on the package routes only.
+- Every create, update, status change, deletion and grant is audited (`commerce.package_*`).

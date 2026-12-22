@@ -387,3 +387,28 @@ Filters added at the same time:
 - Question bank `?answer_format=mcq|written` keeps the questions that fit that exam format.
 - The parameter is `answer_format`, not `format`, because DRF reserves `?format=` to pick a renderer (it answered 404).
 - `GET /admin/access/options/`: exam options gain `categories: [id…]` and the response gains `exam_categories: [{id, name, parent}]`, so staff can tick every exam in a category when granting access.
+
+## Offer packages (2026-12-22)
+
+A package sells several courses and exams at one price. Purchases go through access requests (no gateway is connected).
+
+Public (no sign-in):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/packages/` | Published packages with at least one published item, in `position` order. `?placement=slider\|notices` keeps those flagged for that place. Cards: `{id, slug, title, summary, badge, image, currency, price, current_price, offer_ends_at (only while the offer runs), separate_value (only when above the current price), course_count, exam_count, courses: [{slug, title}], exams: [{slug, title}]}`. Draft items are never listed |
+| GET | `/packages/{slug}/` | Card plus `description` (sanitised HTML), `course_cards` (catalog course cards) and `exam_details: [{slug, title, kind, kind_label, duration_minutes, answer_format}]`. Drafts and archived packages answer 404 |
+| GET | `/checkout/item/?package={slug}` | Signed in. `kind: "package"`, the server price, `includes` (item titles) and `has_everything` (the learner already holds every item). Course and exam items return `includes: []`, `has_everything: false` |
+| POST | `/access-requests/` | Also accepts `{package: slug, …}`; send exactly one of `course`, `exam`, `package`. The price is taken from the server (`current_price`). 404 `not_available` for unpublished packages, 409 `not_available` when an item was unpublished, 409 `already_has_access` when nothing is missing, 409 `already_requested` for a second pending request |
+
+Staff (`commerce.manage_packages`: content editors, finance managers, super admins):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET/POST | `/admin/commerce/packages/` | Paginated. `?status= ?search=`. Write: `title, slug? (made from the title), summary, description, badge, image (image media id), price (>0), offer_price? (<price), offer_ends_at? (needs offer_price), status draft/published/archived, show_in_slider, show_in_notices, position, courses: [ids], exams: [ids]` (≤ 50 each, no duplicates, no archived courses or closed exams). Read adds `image_detail, course_items, exam_items, current_price, offer_is_live, separate_value, pending_requests` |
+| GET/PATCH/DELETE | `/admin/commerce/packages/{id}/` | Publishing needs at least one item (400 `package_empty`) and every item published (400 `package_items_unpublished`). A taken slug answers 409 `slug_taken`. Delete answers 409 `package_in_use` while approved or pending requests exist |
+| GET | `/admin/commerce/package-options/` | `{courses, exams}`: `[{id, title, price, status, detail}]` for the picker (drafts included and marked) |
+
+Approving a package request (`POST /admin/commerce/requests/{id}/approve/`) enrols the learner in every course and grants every exam in one transaction; it answers 400 if the package was deleted or any item is no longer published (`package_items_unpublished`), and nothing is granted. `?kind=package` filters the staff request list.
+
+CMS section `package_slider`: `{heading, intro, source: "slider" | "chosen", packages: [ids] (≤ 12, when chosen), autoplay, interval (3–20 s)}`. The public page resolves `packages` into cards, published only.
