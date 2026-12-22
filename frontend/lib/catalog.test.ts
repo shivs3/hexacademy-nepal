@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import { decimalToMinor, formatMinutes, formatPrice, lessonPath } from "./catalog";
 
 describe("decimalToMinor", () => {
+  it("returns null instead of throwing for a non-string value", () => {
+    expect(decimalToMinor(2499 as unknown as string)).toBeNull();
+  });
+
   it("converts API decimals to paisa without floating point", () => {
     expect(decimalToMinor("2500.00")).toBe(250000);
     expect(decimalToMinor("0.1")).toBe(10);

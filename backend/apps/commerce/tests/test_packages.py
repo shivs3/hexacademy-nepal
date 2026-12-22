@@ -226,6 +226,10 @@ def test_slider_section_resolves_published_packages_only(editor, items):
     body = APIClient().get("/api/v1/pages/home/").json()
     section = next(s for s in body["sections"] if s["type"] == "package_slider")
     assert [p["slug"] for p in section["data"]["packages"]] == [live["slug"]]
+    card = section["data"]["packages"][0]
+    # Money must arrive as strings, like the packages API; the page crashed on floats.
+    assert card["price"] == "2500.00" and card["current_price"] == "2500.00"
+    assert card["separate_value"] == "2800.00"
 
 
 def test_add_package_slider_command(editor):

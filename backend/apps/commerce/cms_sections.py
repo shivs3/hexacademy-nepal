@@ -25,8 +25,12 @@ def _package_options(search: str, ids: set[int] | None = None):
 
 
 def _cards(rows) -> list[dict]:
-    cards = (service.card(p) for p in rows)
-    return [c for c in cards if c["course_count"] + c["exam_count"] > 0]
+    """Same shape as the public packages API: run through its serializer so
+    money is a "2500.00" string (raw Decimals would reach the page as floats)."""
+    from .package_api import PackageCardSerializer
+
+    cards = [c for c in (service.card(p) for p in rows) if c["course_count"] + c["exam_count"] > 0]
+    return list(PackageCardSerializer(cards, many=True).data)
 
 
 def _resolve_slider(data: dict) -> dict:

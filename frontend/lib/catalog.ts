@@ -6,6 +6,8 @@ import { formatMoney } from "@/lib/utils";
  * non-negative decimal with at most two fraction digits.
  */
 export function decimalToMinor(value: string): number | null {
+  // Guard against a malformed payload (for example a number) instead of crashing the page.
+  if (typeof value !== "string") return null;
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) return null;
   return Number.parseInt(match[1], 10) * 100 + Number.parseInt((match[2] ?? "0").padEnd(2, "0"), 10);
