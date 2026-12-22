@@ -405,8 +405,12 @@ function sumPrices(options: PackageOption[], ids: number[]): number {
   }, 0);
 }
 
-/** Chosen items in order (move up/down, remove) plus a filtered list to add from. */
-function ItemPicker({
+const ANY_CATEGORY = "__any__";
+const NO_CATEGORY = "__none__";
+
+/** Chosen items in order (move up/down, remove), plus a list to add from that
+ * can be narrowed by category and search, with several items ticked at once. */
+export function ItemPicker({
   id,
   label,
   options,
@@ -424,9 +428,25 @@ function ItemPicker({
   onChange: (value: number[]) => void;
 }) {
   const [query, setQuery] = useState("");
-  const byId = new Map(options.map((o) => [o.id, o]));
+  const [category, setCategory] = useState(ANY_CATEGORY);
+  const [ticked, setTicked] = useState<Set<number>>(() => new Set());
+  const byId = useMemo(() => new Map(options.map((o) => [o.id, o])), [options]);
+  const chosen = useMemo(() => new Set(value), [value]);
+  const categories = useMemo(
+    () => [...new Set(options.map((o) => o.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [options],
+  );
+  const hasUncategorised = options.some((o) => !o.category);
   const q = query.trim().toLowerCase();
-  const available = options.filter((o) => !value.includes(o.id) && (!q || o.title.toLowerCase().includes(q))).slice(0, 8);
+  const available = options.filter(
+    (o) =>
+      !chosen.has(o.id) &&
+      (category === ANY_CATEGORY || (category === NO_CATEGORY ? !o.category : o.category === category)) &&
+      (!q || o.title.toLowerCase().includes(q)),
+  );
+  const tickedShown = available.filter((o) => ticked.has(o.id));
+  const allShownTicked = available.length > 0 && tickedShown.length === available.length;
+  const lower = label.toLowerCase();
 
   const move = (index: number, delta: number) => {
     const next = [...value];
@@ -434,14 +454,41 @@ function ItemPicker({
     next.splice(index + delta, 0, item);
     onChange(next);
   };
+  const toggle = (optionId: number) =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(optionId)) next.delete(optionId);
+      else next.add(optionId);
+      return next;
+    });
+  const toggleAllShown = () =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      for (const o of available) {
+        if (allShownTicked) next.delete(o.id);
+        else next.add(o.id);
+      }
+      return next;
+    });
+  const addTicked = () => {
+    onChange([...value, ...tickedShown.map((o) => o.id)]);
+    setTicked(new Set());
+  };
 
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium text-navy">
-        {label} <span className="font-normal text-muted">({value.length})</span>
+      <legend className="mb-1 flex w-full items-center justify-between gap-2 text-sm font-medium text-navy">
+        <span>
+          {label} <span className="font-normal text-muted">({value.length})</span>
+        </span>
+        {value.length > 1 && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange([])}>
+            Remove all
+          </Button>
+        )}
       </legend>
       {value.length > 0 && (
-        <ol className="divide-y divide-line rounded-lg border border-line">
+        <ol className="max-h-80 divide-y divide-line overflow-y-auto rounded-lg border border-line">
           {value.map((itemId, index) => {
             const option = byId.get(itemId);
             const title = option?.title ?? `#${itemId}`;
@@ -452,6 +499,7 @@ function ItemPicker({
                   {option && (
                     <span className="text-xs text-muted">
                       {formatPrice(option.price)} · {option.detail}
+                      {option.category && ` · ${option.category}`}
                       {option.status !== "published" && (
                         <Badge tone="warning" className="ml-2">
                           Not published
@@ -481,31 +529,68 @@ function ItemPicker({
           })}
         </ol>
       )}
-      <Label htmlFor={id} className="sr-only">
-        Find {label.toLowerCase()} to add
-      </Label>
-      <Input id={id} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={loading ? "Loading…" : `Find ${label.toLowerCase()} to add`} disabled={loading} />
-      {available.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {available.map((o) => (
-            <li key={o.id}>
-              <button
-                type="button"
-                onClick={() => onChange([...value, o.id])}
-                className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-1.5 text-left text-sm hover:bg-page focus-visible:outline-2 focus-visible:outline-teal"
-              >
-                <span className="min-w-0 truncate">
-                  <span className="text-teal-700">+ </span>
-                  {o.title}
-                  <span className="ml-2 text-xs text-muted">{o.detail}</span>
-                </span>
-                <span className="shrink-0 text-xs tabular-nums text-muted">{formatPrice(o.price)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!loading && options.length === 0 && <p className="text-xs text-muted">Nothing to add yet.</p>}
+
+      <div className="flex flex-col gap-2 rounded-lg border border-dashed border-line p-3">
+        <p className="text-xs font-medium text-navy">Add {lower}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <Label htmlFor={`${id}-category`} className="sr-only">
+              Category
+            </Label>
+            <Select id={`${id}-category`} value={category} onChange={(e) => setCategory(e.target.value)} disabled={loading}>
+              <option value={ANY_CATEGORY}>All categories</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              {hasUncategorised && categories.length > 0 && <option value={NO_CATEGORY}>No category</option>}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor={id} className="sr-only">
+              Find {lower} to add
+            </Label>
+            <Input id={id} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={loading ? "Loading…" : `Search ${lower}`} disabled={loading} />
+          </div>
+        </div>
+        {available.length > 0 ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <Checkbox checked={allShownTicked} onChange={toggleAllShown} />
+                Select all {available.length} shown
+              </label>
+              <Button type="button" size="sm" disabled={tickedShown.length === 0} onClick={addTicked}>
+                Add selected ({tickedShown.length})
+              </Button>
+            </div>
+            <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">
+              {available.map((o) => (
+                <li key={o.id}>
+                  <label className="flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm hover:bg-page">
+                    <Checkbox checked={ticked.has(o.id)} onChange={() => toggle(o.id)} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {o.title}
+                      <span className="ml-2 text-xs text-muted">
+                        {o.detail}
+                        {o.category && category === ANY_CATEGORY && ` · ${o.category}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted">{formatPrice(o.price)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          !loading && (
+            <p className="text-xs text-muted">
+              {options.length === 0 ? "Nothing to add yet." : `No ${lower} match, or they are all in the package already.`}
+            </p>
+          )
+        )}
+      </div>
       {error && <p className="text-xs text-danger">{error}</p>}
     </fieldset>
   );

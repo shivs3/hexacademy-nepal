@@ -244,3 +244,28 @@ def test_add_package_slider_refuses_unpublished_edits(editor):
     editor.patch(f"/api/v1/admin/cms/pages/{page_id}/", {"title": "Home (draft)"}, format="json")
     with pytest.raises(CommandError):
         call_command("add_package_slider")
+
+
+def test_package_holds_more_than_fifty_items(editor, make_exam, monkeypatch):
+    from apps.commerce import packages
+
+    assert packages.MAX_ITEMS == 1000
+    exams = [make_exam() for _ in range(60)]
+    data = create(editor, {"courses": [], "exams": exams})
+    assert len(data["exam_items"]) == 60
+    monkeypatch.setattr(packages, "MAX_ITEMS", 59)
+    res = editor.patch(f"{ADMIN}{data['id']}/", {"exams": [e.pk for e in exams]}, format="json")
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "package_too_big"
+
+
+def test_options_carry_each_items_category(editor, make_exam):
+    from apps.assessments.models import ExamCategory
+
+    parent = ExamCategory.objects.create(name="NRB", slug="nrb")
+    section = ExamCategory.objects.create(name="Paper I", slug="nrb-paper-1", parent=parent)
+    make_exam(title="Filed exam", category=section)
+    make_exam(title="Loose exam")
+    exams = {e["title"]: e for e in editor.get("/api/v1/admin/commerce/package-options/").json()["exams"]}
+    assert exams["Filed exam"]["category"] == "NRB › Paper I"
+    assert exams["Loose exam"]["category"] == ""

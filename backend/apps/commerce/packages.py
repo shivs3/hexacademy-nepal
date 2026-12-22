@@ -25,7 +25,7 @@ from common.exceptions import ConflictError, DomainError
 
 from .models import ZERO, Package, PackageCourse, PackageExam
 
-MAX_ITEMS = 50
+MAX_ITEMS = 1000
 
 CONTENT_FIELDS = (
     "title", "slug", "summary", "description", "image", "badge", "price", "offer_price", "offer_ends_at",

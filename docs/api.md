@@ -405,9 +405,9 @@ Staff (`commerce.manage_packages`: content editors, finance managers, super admi
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET/POST | `/admin/commerce/packages/` | Paginated. `?status= ?search=`. Write: `title, slug? (made from the title), summary, description, badge, image (image media id), price (>0), offer_price? (<price), offer_ends_at? (needs offer_price), status draft/published/archived, show_in_slider, show_in_notices, position, courses: [ids], exams: [ids]` (≤ 50 each, no duplicates, no archived courses or closed exams). Read adds `image_detail, course_items, exam_items, current_price, offer_is_live, separate_value, pending_requests` |
+| GET/POST | `/admin/commerce/packages/` | Paginated. `?status= ?search=`. Write: `title, slug? (made from the title), summary, description, badge, image (image media id), price (>0), offer_price? (<price), offer_ends_at? (needs offer_price), status draft/published/archived, show_in_slider, show_in_notices, position, courses: [ids], exams: [ids]` (at most 1000 courses and exams together, else 400 `package_too_big`; no duplicates, no archived courses or closed exams). Read adds `image_detail, course_items, exam_items, current_price, offer_is_live, separate_value, pending_requests` |
 | GET/PATCH/DELETE | `/admin/commerce/packages/{id}/` | Publishing needs at least one item (400 `package_empty`) and every item published (400 `package_items_unpublished`). A taken slug answers 409 `slug_taken`. Delete answers 409 `package_in_use` while approved or pending requests exist |
-| GET | `/admin/commerce/package-options/` | `{courses, exams}`: `[{id, title, price, status, detail}]` for the picker (drafts included and marked) |
+| GET | `/admin/commerce/package-options/` | `{courses, exams}`: `[{id, title, price, status, detail, category}]` for the picker (drafts included and marked; `category` is the course or exam category path, blank when none) |
 
 Approving a package request (`POST /admin/commerce/requests/{id}/approve/`) enrols the learner in every course and grants every exam in one transaction; it answers 400 if the package was deleted or any item is no longer published (`package_items_unpublished`), and nothing is granted. `?kind=package` filters the staff request list.
 

@@ -72,5 +72,5 @@ export type AdminPackage = {
   updated_at: string;
 };
 
-export type PackageOption = { id: number; title: string; price: string; status: string; detail: string };
+export type PackageOption = { id: number; title: string; price: string; status: string; detail: string; category: string };
 export type PackageOptions = { courses: PackageOption[]; exams: PackageOption[] };

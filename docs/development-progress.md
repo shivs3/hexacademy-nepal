@@ -628,3 +628,10 @@ Update this file at the end of every milestone. Only record what was actually ex
 - Frontend: `types/packages.ts`, `lib/packages.ts`, `components/commerce/package-card.tsx`, `components/cms/sections/package-slider.tsx`, `components/commerce/admin/packages-list.tsx` and `package-editor.tsx`, the public `app/(public)/packages/` pages, and the admin `app/admin/commerce/packages/` pages.
 - Tests: `apps/commerce/tests/test_packages.py` (17), the admin permission audit updated, `package-slider.test.tsx` (5) and the package case in `access-request-form.test.tsx`. Backend 590 passed; frontend 200 passed. tsc, eslint, ruff, OpenAPI validation, migration check and production build are clean.
 - Not done: packages cannot yet go through the order/gateway checkout or take coupons (ADR-070).
+
+### Offer packages: larger packages and category picking (2026-12-22)
+
+- A package now holds up to **1000** courses and exams together (was 50); `packages.MAX_ITEMS`. Over the limit answers 400 `package_too_big`.
+- `package-options` returns each item's `category` (exam category path such as "NRB › Paper I", or the course category).
+- The package editor's picker filters by category and search, lists every match with checkboxes, offers "Select all N shown" and "Add selected (n)", and has "Remove all". Long chosen lists scroll.
+- Tests: two backend tests (more than 50 items save; the limit is enforced; options carry the category), two Vitest tests for the picker.

@@ -204,11 +204,19 @@ class PackageOptionSerializer(serializers.Serializer):
     price = serializers.DecimalField(**MONEY)
     status = serializers.CharField()
     detail = serializers.CharField(allow_blank=True)
+    category = serializers.CharField(allow_blank=True)
 
 
 class PackageOptionsSerializer(serializers.Serializer):
     courses = PackageOptionSerializer(many=True)
     exams = PackageOptionSerializer(many=True)
+
+
+def _course_category(course: Course) -> str:
+    category = course.category
+    if category is None:
+        return ""
+    return f"{category.parent.name} › {category.name}" if category.parent_id else category.name
 
 
 class AdminPackageOptionsView(APIView):
@@ -220,7 +228,8 @@ class AdminPackageOptionsView(APIView):
 
     @extend_schema(responses=PackageOptionsSerializer)
     def get(self, request):
-        courses = Course.objects.exclude(status=Course.Status.ARCHIVED).order_by("title")
+        courses = Course.objects.exclude(status=Course.Status.ARCHIVED).select_related("category__parent")
+        courses = courses.order_by("title")
         exams = Exam.objects.exclude(status=Exam.Status.CLOSED).select_related("course", "category__parent")
         exams = exams.order_by("title")
         payload = {
@@ -231,6 +240,7 @@ class AdminPackageOptionsView(APIView):
                     "price": c.current_price(),
                     "status": c.status,
                     "detail": c.get_status_display(),
+                    "category": _course_category(c),
                 }
                 for c in courses
             ],
@@ -240,9 +250,8 @@ class AdminPackageOptionsView(APIView):
                     "title": e.title,
                     "price": e.current_price(),
                     "status": e.status,
-                    "detail": " · ".join(
-                        p for p in (e.get_status_display(), e.category.path if e.category_id else "") if p
-                    ),
+                    "detail": e.get_status_display(),
+                    "category": e.category.path if e.category_id else "",
                 }
                 for e in exams
             ],
